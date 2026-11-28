@@ -1,0 +1,123 @@
+<mxfile host="Electron">
+  <diagram id="training-agent-v1" name="Training Agent — V1 Requirements">
+    <mxGraphModel dx="1671" dy="1049" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="2800" math="0" shadow="0" adaptiveColors="auto">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;text;fillColor=none;strokeColor=none;align=left;spacing=0;fontSize=36;fontStyle=1;" value="Training Agent - V1" vertex="1">
+          <mxGeometry height="55" width="1000" x="60" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="input" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;shape=cylinder3;boundedLbl=1;size=12;fillColor=#EEE7F7;strokeColor=#A28ABE;" value="&lt;b&gt;Input from Data Agent · DC-001&lt;/b&gt;&lt;br&gt;&amp;nbsp;Cleaned Data CSV or DF" vertex="1">
+          <mxGeometry height="140" width="440" x="520" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="check-input" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#7999C5;" value="&lt;b&gt;1 · Load ready train and validation&lt;/b&gt;&lt;br&gt;Check target, feature order, and split metadata&lt;br&gt;Reuse Data Agent outputs unchanged&lt;br&gt;&lt;font color=&quot;#64748B&quot;&gt;Python tools · FR-007&lt;/font&gt;" vertex="1">
+          <mxGeometry height="130" width="440" x="520" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="task" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rhombus;fillColor=#FFF3D1;strokeColor=#CAA851;fontSize=16;spacing=10;" value="&lt;b&gt;Validated task?&lt;/b&gt;&lt;br&gt;Reuse Data Agent task" vertex="1">
+          <mxGeometry height="130" width="220" x="630" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="input-failed" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#FBEAEA;strokeColor=#C88383;" value="&lt;b&gt;FAILED · Return a reason&lt;/b&gt;&lt;br&gt;Unknown task, unreadable prepared data,&lt;br&gt;missing target, or schema mismatch.&lt;br&gt;Do not infer a replacement task." vertex="1">
+          <mxGeometry height="140" width="350" x="50" y="430" as="geometry" />
+        </mxCell>
+        <mxCell id="class-algorithms" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#7999C5;" value="&lt;b&gt;Classification · Allowed V1 candidates&lt;/b&gt;&lt;br&gt;Logistic Regression&lt;br&gt;Decision Tree Classifier&lt;br&gt;Random Forest Classifier" vertex="1">
+          <mxGeometry height="160" width="350" x="70" y="770" as="geometry" />
+        </mxCell>
+        <mxCell id="reg-algorithms" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#7999C5;" value="&lt;b&gt;Regression · Allowed V1 candidates&lt;/b&gt;&lt;br&gt;Linear Regression&lt;br&gt;Decision Tree Regressor&lt;br&gt;Random Forest Regressor" vertex="1">
+          <mxGeometry height="160" width="350" x="1080" y="770" as="geometry" />
+        </mxCell>
+        <mxCell id="suggest" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#E1F4EC;strokeColor=#70AA92;" value="&lt;b&gt;2 · Suggest a training plan&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#416451&quot;&gt;LangChain + LLM · FR-018 / DC-005&lt;/font&gt;" vertex="1">
+          <mxGeometry height="165" width="440" x="520" y="1010" as="geometry" />
+        </mxCell>
+        <mxCell id="plan-context" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=10;fillColor=#F2F3F5;strokeColor=#AAB3BE;fontSize=15;" value="&lt;b&gt;Bounded LLM suggestions&lt;/b&gt;&lt;br&gt;The allowlist depends on the existing task.&lt;br&gt;Do not suggest unsupported algorithms.&lt;br&gt;No validation scores in the initial suggestion.&lt;br&gt;Parameter bounds and candidate count: TBD." vertex="1">
+          <mxGeometry height="165" width="350" x="1080" y="1010" as="geometry" />
+        </mxCell>
+        <mxCell id="plan-valid" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rhombus;fillColor=#FFF3D1;strokeColor=#CAA851;fontSize=16;spacing=10;" value="&lt;b&gt;3 · Valid plan?&lt;/b&gt;&lt;br&gt;Task compatibility&lt;br&gt;Algorithms + hyperparameters&lt;br&gt;&lt;font color=&quot;#64748B&quot;&gt;Python · FR-019&lt;/font&gt;" vertex="1">
+          <mxGeometry height="165" width="260" x="610" y="1240" as="geometry" />
+        </mxCell>
+        <mxCell id="reject-plan" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#FBEAEA;strokeColor=#C88383;" value="&lt;b&gt;Reject invalid actions&lt;/b&gt;&lt;br&gt;Unsupported or cross-task algorithm,&lt;br&gt;invalid parameters, or malformed plan.&lt;br&gt;Correction/retry budget: TBD.&lt;br&gt;If unresolved: failure + reason." vertex="1">
+          <mxGeometry height="160" width="350" x="80" y="1242.5" as="geometry" />
+        </mxCell>
+        <mxCell id="train" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#7999C5;" value="&lt;b&gt;4 · Train every validated candidate&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748B&quot;&gt;Python training tools · FR-007&lt;/font&gt;" vertex="1">
+          <mxGeometry height="150" width="440" x="520" y="1470" as="geometry" />
+        </mxCell>
+        <mxCell id="models" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;shape=cylinder3;boundedLbl=1;size=12;fillColor=#EEE7F7;strokeColor=#A28ABE;" value="&lt;b&gt;Trained candidates&lt;/b&gt;&lt;br&gt;Candidate ID · algorithm · actual parameters&lt;br&gt;Fitted model object or reference&lt;br&gt;Training status and any error" vertex="1">
+          <mxGeometry height="150" width="350" x="1080" y="1470" as="geometry" />
+        </mxCell>
+        <mxCell id="predict" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#7999C5;" value="&lt;b&gt;5 · Predict on validation&lt;/b&gt;&lt;br&gt;Use the same prepared validation features&lt;br&gt;for every successfully trained candidate&lt;br&gt;&lt;font color=&quot;#64748B&quot;&gt;Python prediction tools · FR-008&lt;/font&gt;" vertex="1">
+          <mxGeometry height="140" width="440" x="520" y="1660" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#7999C5;" value="&lt;b&gt;6 · Calculate task-specific metrics&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748B&quot;&gt;Python metric tools · FR-008&lt;/font&gt;" vertex="1">
+          <mxGeometry height="150" width="440" x="520" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="class-metrics" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=10;fillColor=#F2F3F5;strokeColor=#AAB3BE;fontSize=15;" value="&lt;b&gt;Classification metrics&lt;/b&gt;&lt;br&gt;Accuracy · precision · recall · F1&lt;br&gt;Averaging and positive label: TBD.&lt;br&gt;One convention for all comparable candidates." vertex="1">
+          <mxGeometry height="150" width="350" x="70" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="reg-metrics" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=10;fillColor=#F2F3F5;strokeColor=#AAB3BE;fontSize=15;" value="&lt;b&gt;Regression metrics&lt;/b&gt;&lt;br&gt;MAE · RMSE · R²&lt;br&gt;QA minimizes MAE / RMSE&lt;br&gt;or maximizes R² for its agreed primary metric." vertex="1">
+          <mxGeometry height="150" width="350" x="1080" y="1860" as="geometry" />
+        </mxCell>
+        <mxCell id="results" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;shape=cylinder3;boundedLbl=1;size=12;fillColor=#EEE7F7;strokeColor=#A28ABE;" value="&lt;b&gt;7 · Build the candidate report&lt;/b&gt;&lt;br&gt;Models + algorithms + actual parameters&lt;br&gt;Named validation scores + metric conventions&lt;br&gt;Run/split identifiers + statuses + errors&lt;br&gt;&lt;font color=&quot;#64748B&quot;&gt;Training results · DC-002&lt;/font&gt;" vertex="1">
+          <mxGeometry height="155" width="440" x="520" y="2070" as="geometry" />
+        </mxCell>
+        <mxCell id="qa" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#243247;spacing=14;strokeWidth=1.5;rounded=1;arcSize=12;fillColor=#E1F4EC;strokeColor=#70AA92;strokeWidth=2;align=center;" value="&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;b style=&quot;background-color: transparent; color: light-dark(rgb(36, 50, 71), rgb(185, 197, 215));&quot;&gt;QA Agent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="375" x="570" y="2350" as="geometry" />
+        </mxCell>
+        <mxCell id="f01" edge="1" parent="1" source="input" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="check-input" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f02" edge="1" parent="1" source="check-input" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="task" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f03" edge="1" parent="1" source="task" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="class-algorithms" value="Classification">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f04" edge="1" parent="1" source="task" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="reg-algorithms" value="Regression">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f05" edge="1" parent="1" source="class-algorithms" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="suggest" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f06" edge="1" parent="1" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1100" y="850" as="sourcePoint" />
+            <mxPoint x="760" y="1010" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f07" edge="1" parent="1" source="suggest" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="plan-valid" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f08" edge="1" parent="1" source="plan-valid" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="train" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f09" edge="1" parent="1" source="train" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="predict" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f10" edge="1" parent="1" source="predict" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="metrics" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f11" edge="1" parent="1" source="metrics" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="results" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f13" edge="1" parent="1" source="results" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#638577;strokeColor=#638577;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;exitX=0.547;exitY=1.001;exitDx=0;exitDy=0;exitPerimeter=0;" target="qa" value="Yes">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="763.75" y="2240" as="sourcePoint" />
+            <mxPoint x="716.25" y="2500" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="unsupported-task" edge="1" parent="1" source="task" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#B96767;strokeColor=#B96767;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="input-failed" value="Unsupported">
+          <mxGeometry relative="1" x="0.0492" as="geometry">
+            <Array as="points">
+              <mxPoint x="515" y="600" />
+              <mxPoint x="515" y="500" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="invalid-plan" edge="1" parent="1" source="plan-valid" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#B96767;strokeColor=#B96767;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;" target="reject-plan" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="candidate-artifacts" edge="1" parent="1" source="train" style="html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeWidth=2;fontFamily=Helvetica;fontSize=14;fontColor=#9476B2;strokeColor=#9476B2;defaultLabelBackgroundColor=page;labelBackgroundColor=#FFFFFF;dashed=1;dashPattern=6 4;" target="models" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
