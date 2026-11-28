@@ -1,8 +1,9 @@
-from config import task_types
 from langchain.agents import create_agent
 
 from app.agents.data.tools import load_dataset, split_dataset
 from app.services.llm import llm
+
+from .config import task_types
 
 data_agent = create_agent(
     model=llm,
