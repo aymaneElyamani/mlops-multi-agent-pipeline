@@ -1,0 +1,38 @@
+{
+  "paths": {
+    "train": "output/train.csv",
+    "validation": "output/validation.csv",
+    "test": "output/test.csv"
+  },
+  "column_types": {
+    "surface": "float64",
+    "rooms": "int64",
+    "city": "str",
+    "price": "int64"
+  },
+  "split_metadata": {
+    "train_ratio": 0.6,
+    "validation_ratio": 0.2,
+    "test_ratio": 0.2,
+    "random_seed": 42,
+    "partition_row_ids": {
+      "train": [
+        1,
+        8,
+        4,
+        7,
+        3,
+        6
+      ],
+      "validation": [
+        5,
+        10
+      ],
+      "test": [
+        0,
+        2,
+        9
+      ]
+    }
+  }
+}
