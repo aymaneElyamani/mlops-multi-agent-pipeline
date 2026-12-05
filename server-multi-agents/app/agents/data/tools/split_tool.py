@@ -1,8 +1,13 @@
 
+import json
+
 import pandas as pd
-from langchain_core.tools import tool
+from langchain.messages import ToolMessage
+from langchain.tools import ToolRuntime, tool
+from langgraph.types import Command
 from sklearn.model_selection import train_test_split
 
+from app.agents.data.state import DataAgentState
 from app.agents.helpers.save_manifest_helpers import toJsonManifest
 
 from ..config import output_dir, split_config
@@ -10,8 +15,10 @@ from ..config import output_dir, split_config
 
 @tool(description="Split a dataset into train, validation, and test partitions.")
 def split_dataset(
-    dataset_ref: str,
-):
+    runtime: ToolRuntime[None, DataAgentState],
+) -> Command:
+    """Split the state's dataset and record the original partition manifest."""
+    dataset_ref = runtime.state["dataset_ref"]
 
     train_ratio = split_config["train_ratio"]
 
@@ -73,15 +80,18 @@ def split_dataset(
     manifest_path = output_dir / "partitions.json"
     
     toJsonManifest(  manifest_path, manifest)
-    return {
+    summary = {
         "partitions_ref": str(manifest_path),
         "row_counts": {
             name: len(partition)
             for name, partition in partitions.items()
         },
     }
-
-
-if __name__ == "__main__":
-    result = split_dataset.invoke({"dataset_ref": "inputs/houses.csv"})
-    print(result)
+    return Command(update={
+        "partitions_ref": str(manifest_path),
+        "messages": [ToolMessage(
+            content=json.dumps(summary),
+            name="split_dataset",
+            tool_call_id=runtime.tool_call_id,
+        )],
+    })

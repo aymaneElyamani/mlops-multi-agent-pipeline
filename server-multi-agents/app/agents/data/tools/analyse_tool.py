@@ -1,7 +1,8 @@
 
 import pandas as pd
-from langchain_core.tools import tool
+from langchain.tools import ToolRuntime, tool
 
+from app.agents.data.state import DataAgentState
 from app.agents.helpers.load_json_helpers import get_partition_path
 
 # TODO : In v2, Does Surface < 0 or equal 0 logic make sense? Should we consider Surface = 0 as a missing value?
@@ -9,21 +10,22 @@ from app.agents.helpers.load_json_helpers import get_partition_path
 
 @tool
 def analyze_dataset(
-    partitions_ref: str,
-):
-    """Analyze train features to guide imputation and encoding."""
+    runtime: ToolRuntime[None, DataAgentState],
+) -> dict[str, object]:
+    """Summarize the state's original partitions to guide data preparation."""
+    partitions_ref = runtime.state["partitions_ref"]
 
     train_path = get_partition_path(partitions_ref, mode="train")
     validation_path = get_partition_path(partitions_ref, mode="validation")
     test_path = get_partition_path(partitions_ref, mode="test")
     
-    # 1. Read train_path into a Pandas DataFrame.
+    # Preserve the existing analysis scope: all three original partitions.
     df =  pd.concat([
         pd.read_csv(train_path),
         pd.read_csv(validation_path),
         pd.read_csv(test_path)
     ])
-    # 3. Count train rows.
+    # 3. Count rows across the partitions.
     row_count = len(df)
     # 4. Count missing values per feature.
     missing_counts = df.isnull().sum().to_dict()
@@ -33,11 +35,12 @@ def analyze_dataset(
     numeric_features = df.select_dtypes(include="number")
 
     for column in numeric_features.columns:
-        numeric_statistics[column] = {
+        # Convert NumPy scalars without rounding integer extrema to floats.
+        numeric_statistics[column] = pd.Series({
             "mean": numeric_features[column].mean(),
             "max": numeric_features[column].max(),
             "min": numeric_features[column].min(),
-        }
+        }, dtype=object).to_dict()
     # 6. Collect unique non-missing categories.
     # TODO decision v1 : dropna for categorical features to avoid including NaN as a category
     categories = {}
@@ -60,11 +63,3 @@ def analyze_dataset(
         "numeric_statistics": numeric_statistics,
         "categories": categories,
     }
-
-if __name__ == "__main__":
-    result = analyze_dataset.invoke({
-        "partitions_ref": "output/partitions.json",
-    })
-
-
-    print(result)

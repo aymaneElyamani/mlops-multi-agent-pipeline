@@ -1,70 +1,80 @@
 from langchain.agents import create_agent
 
+from app.agents.agents_config import MLTypeProblem
+from app.agents.data.state import DataAgentState
 from app.agents.data.tools import (
     analyze_dataset,
     cleaning_partitions,
     load_dataset,
     split_dataset,
 )
+from app.pipeline.state import PipelineState
 from app.services.llm import llm
 
-from .config import EncodingConfig, ImputationConfig, MLTypeProblem
+from .config import EncodingConfig, ImputationConfig
 
-data_agent = create_agent(
+_data_agent = create_agent(
+    state_schema=DataAgentState,
     model=llm,
     tools=[load_dataset, split_dataset, analyze_dataset, cleaning_partitions],
     system_prompt=(
         "You are the Data Agent of a supervised ML pipeline. "
-        "Follow these steps in order.\n\n"
-        "1. LOAD THE DATASET\n"
-        "Call load_dataset with dataset_path using the dataset location provided by the user. "
-        "Keep the returned dataset_ref and schema.\n\n"
-        "2. IDENTIFY THE TASK AND TARGET\n"
-        "Use the user's objective and the schema to identify the task "
-        f"type and target column. Supported task types: {MLTypeProblem.allValues()}. "
-        "Do not determine the task solely from the target's storage type. "
-        "If the target is missing or ambiguous, ask the user to clarify and stop. "
-        "If the task is unsupported, explain the supported types and stop.\n\n"
-        "3. SPLIT THE DATASET\n"
-        "Call split_dataset with dataset_ref (split settings are configured internally by the tool). "
-        "Keep the returned partitions_ref and row_counts.\n\n"
-        "4. ANALYZE PARTITIONS\n"
-        "Call analyze_dataset with the partitions_ref returned by split_dataset. "
-        "Use the returned row_count, missing_counts, numeric_statistics, and categories "
-        "to choose preparation operations.\n\n"
-        "5. BUILD THE PREPARATION PLAN\n"
-        "Build a plan matching PreparationPlan for cleaning_partitions. "
-        "imputation must be a list of rules with column and method "
-        f"({ImputationConfig.allValues()}). "
-        "encoding must be a list of rules with column, method "
-        f"({EncodingConfig.allValues()}), and parameters (dict, default {{}}). "
-        "Only impute numeric columns and only encode non-numeric categorical columns. "
-        "Do not transform the target column. "
-        "Use empty lists when no operation is needed.\n\n"
-        "6. CLEAN THE PARTITIONS\n"
-        "Call cleaning_partitions with partitions_ref, plan, and target. "
-        "Keep the returned cleaned_partitions_ref.\n\n"
-        "7. REPORT THE RESULT\n"
-        "After cleaning succeeds, report the task type, target, partition row_counts "
-        "from split_dataset, the preparation plan applied, and the returned cleaned_partitions_ref. "
-        "Do not invent results, statistics, or paths. "
-        "Only report references returned by the tools."
+        "Call load_dataset, then identify the target and task type from "
+        "the user's objective and schema. "
+        f"Supported tasks: {MLTypeProblem.allValues()}. "
+        "Ask for clarification and stop if the target or task is ambiguous; "
+        "stop and explain if the task is unsupported. "
+        "Call split_dataset, then analyze_dataset. "
+        "Build a PreparationPlan using numeric imputation methods "
+        f"{ImputationConfig.allValues()} and categorical encoding methods "
+        f"{EncodingConfig.allValues()}. "
+        "Use lists of rules; encoding parameters default to {}. "
+        "Never transform the target; use empty lists when no operation is needed. "
+        "Call cleaning_partitions to apply the plan. "
+        "Follow each tool's input schema and use references from state "
+        "or previous tool results. "
+        "After cleaning succeeds, briefly report the returned target, "
+        "task_type, and cleaned_partitions_ref. "
+        "Never invent results or paths."
     ),
 )
 
+
+
+def run_data_agent(state: PipelineState) :
+    agent_input = {
+        **state,
+        "messages": [
+            {
+                "role": "user",
+                "content": (
+                    f"Objective: {state['objective']}\n"
+                    f"Dataset reference: {state['dataset_ref']}"
+                ),
+            }
+        ],
+    }
+    result = _data_agent.invoke(agent_input)
+    return {
+        "target": result["target"],
+        "task_type": result["task_type"],
+        "cleaned_partitions_ref": result["cleaned_partitions_ref"],
+        "status": result["status"]
+    }
+
 if __name__ == "__main__":
-    result = data_agent.invoke(
-        {
-            "messages": [
-                {
-                    "role": "user",
-                    "content": (
-                        "Dataset: inputs/houses.csv. "
-                        "I want to predict the price of a house."
-                    ),
-                }
-            ]
+    result = run_data_agent(
+        state={
+            "cleaned_partitions_ref": None,
+            "messages": [],
+            "objective": "Predict the price of a house based on its features.",
+            "dataset_ref": "inputs/houses.csv",
+            "run_id": "12345",
+            "status": "PENDING",
+            "partitions_ref": None,
+            "task_type": None,
+            "target": None
         }
     )
 
-    print(result["messages"][-1].content)
+    print(result)

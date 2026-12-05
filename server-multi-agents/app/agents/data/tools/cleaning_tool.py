@@ -1,30 +1,20 @@
-from typing import Any, Literal
+import json
+from typing import Any
 
+import joblib
 import pandas as pd
-from langchain.tools import tool
-from pydantic import BaseModel, Field
+from langchain.messages import ToolMessage
+from langchain.tools import ToolRuntime, tool
+from langgraph.types import Command
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
 
+from app.agents.data.schemas import EncodingRule, ImputationRule, PreparationPlan
+from app.agents.data.state import DataAgentState
 from app.agents.helpers.load_json_helpers import get_partition_path
 from app.agents.helpers.save_manifest_helpers import toJsonManifest
 
 from ..config import EncodingConfig, ImputationConfig, output_dir
 
-
-class ImputationRule(BaseModel):
-    column: str
-    method: Literal[ImputationConfig.MEAN, ImputationConfig.MAX, ImputationConfig.MIN]
-
-
-class EncodingRule(BaseModel):
-    column: str
-    method: Literal[EncodingConfig.ONE_HOT, EncodingConfig.ORDINAL]
-    parameters: dict[str, Any] = Field(default_factory=dict)
-
-
-class PreparationPlan(BaseModel):
-    imputation: list[ImputationRule] = Field(default_factory=list)
-    encoding: list[EncodingRule] = Field(default_factory=list)
 
 def imputation__apply(
     df: pd.DataFrame,
@@ -43,7 +33,7 @@ def imputation__apply(
         else:
             raise ValueError(f"Unsupported method: {rule.method}")
 
-        df[column] = df[column].fillna(value, inplace=True)
+        df[column] = df[column].fillna(value)
 
 
 def encoding__apply(
@@ -55,7 +45,7 @@ def encoding__apply(
     result = df.copy()
     fit_on_train = encoders is None
 
-    print(f"Encoding rules: {encoders}")
+    # print(f"Encoding rules: {encoders}")
 
     if encoders is None:
         encoders = {}
@@ -120,10 +110,18 @@ def drop_missing_categorical_features(
     return df.dropna(subset=categorical_columns).reset_index(drop=True)
 
 
+
 @tool(description="Prepare partitions of a dataset based on a given plan.")
-def cleaning_partitions(partitions_ref: str, plan: PreparationPlan, target: str):
+def cleaning_partitions(
+    target: str,
+    task_type: str,
+    plan: PreparationPlan,
+    runtime: ToolRuntime[None, DataAgentState],
+) -> Command:
+    """Prepare the state's partitions and publish the successful Data handoff."""
 
     # 1. Load the partitions from the provided reference.
+    partitions_ref = runtime.state["partitions_ref"]
 
     train_partition_path = get_partition_path(partitions_ref, "train")
     validation_partition_path = get_partition_path(partitions_ref, "validation")
@@ -165,17 +163,9 @@ def cleaning_partitions(partitions_ref: str, plan: PreparationPlan, target: str)
     df_validation.to_csv(output_dir / "cleaned_validation.csv", index=False)
     df_test.to_csv(output_dir / "cleaned_test.csv", index=False)
 
-    # manifest = pd.DataFrame({
-    #     "paths": {
-    #         "train": str(output_dir / "cleaned_train.csv"),
-    #         "validation": str(output_dir / "cleaned_validation.csv"),
-    #         "test": str(output_dir / "cleaned_test.csv"),
-    #     },
-    #     "preprocessing": {
-    #         "encoders": {col: encoders[col].get_params() for col in encoders},
-    #         "target": target,
-    #     },
-    # })
+    encoders_path = output_dir / "encoders.joblib"
+
+    joblib.dump(encoders, encoders_path)
 
     manifest = {
         "paths": {
@@ -184,7 +174,7 @@ def cleaning_partitions(partitions_ref: str, plan: PreparationPlan, target: str)
             "test": str(output_dir / "cleaned_test.csv"),
         },
         "preprocessing": {
-            "encoders_ref": "str(encoders_path)",
+            "encoders_ref": str(encoders_path),
             "target": target,
         },
         "plan_applied": plan.model_dump(mode="json"),
@@ -193,28 +183,22 @@ def cleaning_partitions(partitions_ref: str, plan: PreparationPlan, target: str)
     manifest_path = output_dir / "cleaned_partitions.json"
 
     toJsonManifest(manifest_path, manifest)
-    return {
+
+    summary = {
         "cleaned_partitions_ref": str(manifest_path),
+        "target": target,
+        "task_type": task_type,
     }
-
-
-if __name__ == "__main__":
-    # Example usage
-    plan = PreparationPlan(
-        imputation=[
-            ImputationRule(column="surface", method=ImputationConfig.MEAN),
-            ImputationRule(column="rooms", method=ImputationConfig.MAX),
-        ],
-        encoding=[
-            EncodingRule(column="city", method=EncodingConfig.ONE_HOT),
-        ],
-    )
-
-    result = cleaning_partitions.invoke(
-        {
-            "partitions_ref": "output/partitions.json",
-            "plan": plan,
-            "target": "price",
-        }
-    )
-    print(result)
+    # Keep the original manifest available for analysis or another preparation plan.
+    return Command(update={
+        "cleaned_partitions_ref": str(manifest_path),
+        "status": "DATA_READY",
+        "target": target,
+        "partitions_ref": partitions_ref,
+        "task_type": task_type,
+        "messages": [ToolMessage(
+            content=json.dumps(summary),
+            name="cleaning_partitions",
+            tool_call_id=runtime.tool_call_id,
+        )],
+    })

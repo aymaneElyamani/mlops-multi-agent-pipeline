@@ -35,12 +35,3 @@ class EncodingConfig(StrEnum):
     def allValues(cls):
         return [c.value for c in cls]
 
-
-class MLTypeProblem(StrEnum):
-    REGRESSION = "regression"
-    CLASSIFICATION = "classification"
-
-    @staticmethod
-    def allValues():
-        return [c.value for c in MLTypeProblem]
-    

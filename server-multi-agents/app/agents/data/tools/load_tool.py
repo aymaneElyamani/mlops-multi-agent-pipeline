@@ -1,7 +1,9 @@
 from typing import Any
 
 import pandas as pd
-from langchain_core.tools import tool
+from langchain.tools import ToolRuntime, tool
+
+from app.agents.data.state import DataAgentState
 
 
 @tool(description="Load a CSV dataset and return its reference and schema.")
@@ -11,7 +13,9 @@ from langchain_core.tools import tool
 # object_name: str,
 # with minio load_dataset( bucket_name: str, object_name: str) -> dict[str, Any]:)
 
-def load_dataset(dataset_path: str) -> dict[str, Any]:
+def load_dataset(runtime: ToolRuntime[None, DataAgentState]) -> dict[str, Any]:
+    """Read the state's dataset reference and return its schema, not its rows."""
+    dataset_path = runtime.state["dataset_ref"]
 
     # TODO: this just to test the tool In V1
     df = pd.read_csv(dataset_path)
