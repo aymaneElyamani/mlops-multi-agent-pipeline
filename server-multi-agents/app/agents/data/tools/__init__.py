@@ -1,7 +1,7 @@
 
 from .load_tool import load_dataset
 from .split_tool import split_dataset
-from .analye_tool import analyze_train
-
+from .analyse_tool import analyze_dataset
+from .cleaning_tool import cleaning_partitions
 
 # from .split_tool import split_dataset
