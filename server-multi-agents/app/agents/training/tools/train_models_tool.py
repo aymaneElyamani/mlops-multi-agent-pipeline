@@ -16,10 +16,10 @@ from app.config import output_dir
 
 @tool(description="Train models according to the validated training plan.")
 def train_models(
+    training_plan: TrainingPlan,
     runtime: ToolRuntime[None, TrainingAgentState],
 ) -> Command:
 
-    training_plan = runtime.state["training_plan"]
 
     cleaned_partitions_ref = runtime.state["cleaned_partitions_ref"]
 
