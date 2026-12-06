@@ -1,17 +1,14 @@
-
 import json
 from pathlib import Path
-from typing_extensions import runtime
 
+from app.agents.agents_config import ALGORITHMS_BY_TASK, Algorithm, MLTypeProblem
+from app.agents.helpers.save_manifest_helpers import toJsonManifest
+from app.agents.training.schemas import ModelConfig, TrainingPlan
+from app.agents.training.state import TrainingAgentState
+from app.config import output_dir
 from langchain.messages import ToolMessage
 from langchain.tools import ToolRuntime, tool
 from langgraph.types import Command
-
-from app.agents.agents_config import ALGORITHMS_BY_TASK, METRICS_BY_TASK, Algorithm, MLTypeProblem
-from app.agents.helpers.save_manifest_helpers import toJsonManifest
-from app.agents.training.schemas import  ModelConfig, TrainingPlan
-from app.agents.training.state import TrainingAgentState
-from app.config import output_dir
 
 
 @tool(description="Train models according to the validated training plan.")
@@ -19,7 +16,6 @@ def train_models(
     training_plan: TrainingPlan,
     runtime: ToolRuntime[None, TrainingAgentState],
 ) -> Command:
-
 
     cleaned_partitions_ref = runtime.state["cleaned_partitions_ref"]
 
@@ -30,9 +26,6 @@ def train_models(
     run_output_dir = output_dir / run_id
 
     results_path = run_output_dir / "training_results.json"
-
-
-
 
     # 1. Load the cleaned partitions manifest. use get_partition_path see file app/agents/helpers/data_helpers.py to get the train CSV path.
 
@@ -54,13 +47,12 @@ def train_models(
     #    - Feature columns in training order.
     #    - Saved models and their parameters.
 
-
     manifest_training_results = {
         "run_id": run_id,
         "task_type": task_type,
         "target": target,
         "cleaned_partitions_ref": cleaned_partitions_ref,
-        "feature_columns": ["surface", "rooms", "city_Casablanca", "city_Rabat" ],
+        "feature_columns": ["surface", "rooms", "city_Casablanca", "city_Rabat"],
         "models": [
             {
                 "model_id": "linear_regression",
@@ -119,17 +111,27 @@ if __name__ == "__main__":
         "cleaned_partitions_ref": "output/cleaned_partitions.json",
         "target": "price",
         "task_type": "regression",
-        "training_plan": TrainingPlan(
-            selectedModels=[
-                ModelConfig(
-                    model_id=ALGORITHMS_BY_TASK[ MLTypeProblem.REGRESSION][Algorithm.LINEAR_REGRESSION],
-                    algorithm=Algorithm.LINEAR_REGRESSION,
-                    hyperparameters={},
-                )
-            ]
-        ),
         "messages": [],
     }
+
+    taining_plan = TrainingPlan(
+        selectedModels=[
+            ModelConfig(
+                model_id=ALGORITHMS_BY_TASK[MLTypeProblem.REGRESSION][
+                    Algorithm.LINEAR_REGRESSION
+                ],
+                algorithm=Algorithm.LINEAR_REGRESSION,
+                hyperparameters={},
+            ),
+            ModelConfig(
+                model_id=ALGORITHMS_BY_TASK[MLTypeProblem.REGRESSION][
+                    Algorithm.DECISION_TREE_REGRESSOR
+                ],
+                algorithm=Algorithm.DECISION_TREE_REGRESSOR,
+                hyperparameters={"max_depth": 5, "random_state": 42},
+            ),
+        ]
+    )
     # Agents inject runtime. A direct .invoke() test must supply it explicitly.
     example_runtime = ToolRuntime(
         state=example_state,
@@ -139,7 +141,9 @@ if __name__ == "__main__":
         tool_call_id="test-train-models",
         store=None,
     )
-    result = train_models.invoke({"runtime": example_runtime})
+    result = train_models.invoke(
+        {"runtime": example_runtime, "training_plan": taining_plan}
+    )
     print(result.update["messages"][0].content)
 
 
