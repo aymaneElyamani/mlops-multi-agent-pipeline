@@ -1,7 +1,13 @@
 import json
-from pathlib import Path
+
+import joblib
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.tree import DecisionTreeRegressor
 
 from app.agents.agents_config import ALGORITHMS_BY_TASK, Algorithm, MLTypeProblem
+from app.agents.helpers.load_json_helpers import get_partition_path
 from app.agents.helpers.save_manifest_helpers import toJsonManifest
 from app.agents.training.schemas import ModelConfig, TrainingPlan
 from app.agents.training.state import TrainingAgentState
@@ -27,56 +33,72 @@ def train_models(
 
     results_path = run_output_dir / "training_results.json"
 
-    # 1. Load the cleaned partitions manifest. use get_partition_path see file app/agents/helpers/data_helpers.py to get the train CSV path.
+    # 1. Load the cleaned partitions manifest and resolve its training CSV path.
+    train_path = get_partition_path(cleaned_partitions_ref, mode="train")
 
-    # 2. Read the prepared train CSV.
+    # 2. Read the prepared training CSV.
+    train_data = pd.read_csv(train_path)
 
     # 3. Separate the feature columns (X_train) from the target (y_train).
+    if target not in train_data.columns:
+        raise ValueError(f"Target column '{target}' is missing from the training data.")
 
-    # 4. Check that the requested algorithms support the task type. see file /app/agents/agents_config.py
+#TODO: v1 --> a modifier
+    feature_columns = [column for column in train_data.columns if column != target]
+    if not feature_columns:
+        raise ValueError("The training data must contain at least one feature column.")
+    if train_data.empty:
+        raise ValueError("The training data contains no rows.")
 
-    # 5. For each requested algorithm:
-    #    - Create the model with the provided parameters.
-    #    - Fit the model using X_train and y_train.
-    #    - Save the fitted model as a .joblib file.
-    #    - Record its ID, algorithm, parameters, and file path.
+    # 4. Check that the requested algorithms support the task type.
+    task = MLTypeProblem(task_type)
+    supported_algorithms = ALGORITHMS_BY_TASK[task]
+    # TODO: v1 --> to be moved in config
+    model_factories = {
+        Algorithm.LINEAR_REGRESSION: LinearRegression,
+        Algorithm.DECISION_TREE_REGRESSOR: DecisionTreeRegressor,
+        Algorithm.RANDOM_FOREST_REGRESSOR: RandomForestRegressor,
+        Algorithm.LOGISTIC_REGRESSION: LogisticRegression,
+        Algorithm.RANDOM_FOREST_CLASSIFIER: RandomForestClassifier,
+    }
 
-    # 6. update manifest_training_results with the training results:
-    #    - Task type and target column.
-    #    - Cleaned partitions reference.
-    #    - Feature columns in training order.
-    #    - Saved models and their parameters.
+    if not training_plan.selectedModels:
+        raise ValueError("The training plan must select at least one model.")
 
+    run_output_dir.mkdir(parents=True, exist_ok=True)
+    trained_models = []
+    X_train = train_data[feature_columns]
+    y_train = train_data[target]
+
+    # 5. Create, fit, save, and record each requested algorithm.
+    for index, model_config in enumerate(training_plan.selectedModels, start=1):
+        
+        algorithm = Algorithm(model_config.algorithm)
+       
+        estimator = model_factories[algorithm](**model_config.hyperparameters)
+        estimator.fit(X_train, y_train)
+
+        model_path = run_output_dir / f"model_{index}_{algorithm.value}.joblib"
+        joblib.dump(estimator, model_path)
+        trained_models.append(
+            {
+                "model_id": model_config.model_id,
+                "algorithm": algorithm.value,
+                "model_path": str(model_path),
+                "parameters": model_config.hyperparameters,
+            }
+        )
+
+    # 6. Record the task, cleaned data reference, feature order, and trained models.
     manifest_training_results = {
         "run_id": run_id,
         "task_type": task_type,
         "target": target,
         "cleaned_partitions_ref": cleaned_partitions_ref,
-        "feature_columns": ["surface", "rooms", "city_Casablanca", "city_Rabat"],
-        "models": [
-            {
-                "model_id": "linear_regression",
-                "algorithm": "LinearRegression",
-                "model_path": "output/training/linear_regression.joblib",
-                "parameters": {},
-            },
-            {
-                "model_id": "decision_tree",
-                "algorithm": "DecisionTreeRegressor",
-                "model_path": "output/training/decision_tree.joblib",
-                "parameters": {"max_depth": 5, "random_state": 42},
-            },
-            {
-                "model_id": "random_forest",
-                "algorithm": "RandomForestRegressor",
-                "model_path": "output/training/random_forest.joblib",
-                "parameters": {"n_estimators": 100, "random_state": 42},
-            },
-        ],
+        "feature_columns": feature_columns,
+        "models": trained_models,
         "training_plan": training_plan.model_dump(mode="json"),
     }
-
-    run_output_dir.mkdir(parents=True, exist_ok=True)
 
     toJsonManifest(results_path, manifest_training_results)
 
