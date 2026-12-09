@@ -9,6 +9,7 @@ from .schemas import PreparationPlan
 
 class DataAgentState(AgentState):
     # Supplied when Data starts.
+    run_id: str
     dataset_ref: str
     objective: str
     status: RunStatus

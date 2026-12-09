@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from typing import Any
 
 import joblib
@@ -10,30 +11,44 @@ from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
 
 from app.agents.data.schemas import EncodingRule, ImputationRule, PreparationPlan
 from app.agents.data.state import DataAgentState
-from app.agents.helpers.load_json_helpers import get_partition_path
 from app.agents.helpers.save_manifest_helpers import toJsonManifest
+from app.config import run_output_dir
 
-from ..config import EncodingConfig, ImputationConfig, output_dir
+from ..config import EncodingConfig, ImputationConfig
 
 
 def imputation__apply(
     df: pd.DataFrame,
     rules: list[ImputationRule],
-):
+    fitted_values: dict[str, float] | None = None,
+) -> dict[str, float]:
+    """Fit numeric replacements on train, or apply values fitted on train."""
+    values = {} if fitted_values is None else fitted_values
 
     for rule in rules:
         column = rule.column
 
-        if rule.method == ImputationConfig.MEAN:
-            value = df[column].mean()
-        elif rule.method == ImputationConfig.MAX:
-            value = df[column].max()
-        elif rule.method == ImputationConfig.MIN:
-            value = df[column].min()
-        else:
-            raise ValueError(f"Unsupported method: {rule.method}")
+        if fitted_values is None:
+            if rule.method == ImputationConfig.MEAN:
+                value = df[column].mean()
+            elif rule.method == ImputationConfig.MAX:
+                value = df[column].max()
+            elif rule.method == ImputationConfig.MIN:
+                value = df[column].min()
+            else:
+                raise ValueError(f"Unsupported method: {rule.method}")
+            if pd.isna(value):
+                raise ValueError(
+                    f"Cannot fit imputation for column '{column}' without train values"
+                )
 
-        df[column] = df[column].fillna(value)
+            values[column] = float(value)
+        elif column not in values:
+            raise ValueError(f"Missing fitted imputation value for column '{column}'")
+
+        df[column] = df[column].fillna(values[column])
+
+    return values
 
 
 def encoding__apply(
@@ -45,15 +60,13 @@ def encoding__apply(
     result = df.copy()
     fit_on_train = encoders is None
 
-    # print(f"Encoding rules: {encoders}")
-
     if encoders is None:
         encoders = {}
 
     for rule in rules:
         column = rule.column
 
-        # Create and fit encoders only during the train call.
+        # Fit on train so validation and test use the same categories.
         if fit_on_train:
             if rule.method == EncodingConfig.ONE_HOT:
                 encoder = OneHotEncoder(
@@ -71,7 +84,6 @@ def encoding__apply(
             encoder.fit(df[[column]])
             encoders[column] = encoder
 
-        # Reuse the fitted encoder.
         encoder = encoders[column]
         values = encoder.transform(df[[column]])
 
@@ -81,7 +93,6 @@ def encoding__apply(
             index=df.index,
         )
 
-        # Replace the original column with its encoded columns.
         result = pd.concat(
             [result.drop(columns=[column]), encoded_columns],
             axis=1,
@@ -89,11 +100,13 @@ def encoding__apply(
 
     return result, encoders
 
+
 def drop_missing_targets(
     df: pd.DataFrame,
     target_column: str,
 ) -> pd.DataFrame:
-     return df.dropna(subset=[target_column])
+    return df.dropna(subset=[target_column])
+
 
 def drop_missing_categorical_features(
     df: pd.DataFrame,
@@ -103,12 +116,9 @@ def drop_missing_categorical_features(
     """Drop rows where any categorical feature (excluding target) is NaN."""
     if categorical_columns is None:
         categorical_columns = [
-            col
-            for col in df.select_dtypes(exclude="number").columns
-            if col != target
+            col for col in df.select_dtypes(exclude="number").columns if col != target
         ]
     return df.dropna(subset=categorical_columns).reset_index(drop=True)
-
 
 
 @tool(description="Prepare partitions of a dataset based on a given plan.")
@@ -120,19 +130,22 @@ def cleaning_partitions(
 ) -> Command:
     """Prepare the state's partitions and publish the successful Data handoff."""
 
-    # 1. Load the partitions from the provided reference.
     partitions_ref = runtime.state["partitions_ref"]
+    run_id = runtime.state["run_id"]
+    run_dir = run_output_dir(run_id)
 
-    train_partition_path = get_partition_path(partitions_ref, "train")
-    validation_partition_path = get_partition_path(partitions_ref, "validation")
-    test_partition_path = get_partition_path(partitions_ref, "test")
+    # Read only files owned by this run.
+    partitions_path = Path(partitions_ref)
 
-    df_train = pd.read_csv(train_partition_path)
-    df_validation = pd.read_csv(validation_partition_path)
-    df_test = pd.read_csv(test_partition_path)
+    partitions_manifest = json.loads(partitions_path.read_text(encoding="utf-8"))
 
-    
-    # drop the target column from the features for imputation and encoding
+    partition_paths = partitions_manifest["paths"]
+
+    df_train = pd.read_csv(partition_paths["train"])
+    df_validation = pd.read_csv(partition_paths["validation"])
+    df_test = pd.read_csv(partition_paths["test"])
+
+    # Remove rows that cannot be used with the selected target or features.
     df_train = drop_missing_categorical_features(df_train, target)
     df_validation = drop_missing_categorical_features(df_validation, target)
     df_test = drop_missing_categorical_features(df_test, target)
@@ -141,46 +154,48 @@ def cleaning_partitions(
     df_validation = drop_missing_targets(df_validation, target)
     df_test = drop_missing_targets(df_test, target)
 
-    # 2. Apply the imputation rules to the specified columns.
-    imputation__apply(df_train, plan.imputation)
-    imputation__apply(df_validation, plan.imputation)
-    imputation__apply(df_test, plan.imputation)
-    # 3. Apply the encoding rules to the specified columns.
+    # Learn missing values from train, then reuse them for both other partitions.
+    imputation_values = imputation__apply(df_train, plan.imputation)
+    imputation__apply(df_validation, plan.imputation, imputation_values)
+    imputation__apply(df_test, plan.imputation, imputation_values)
 
-
+    # Fit encoders on train and keep the feature columns consistent.
     df_train, encoders = encoding__apply(
         df=df_train,
         rules=plan.encoding,
     )
 
-    
-
     df_validation, _ = encoding__apply(df_validation, plan.encoding, encoders)
 
     df_test, _ = encoding__apply(df_test, plan.encoding, encoders)
 
-    df_train.to_csv(output_dir / "cleaned_train.csv", index=False)
-    df_validation.to_csv(output_dir / "cleaned_validation.csv", index=False)
-    df_test.to_csv(output_dir / "cleaned_test.csv", index=False)
+    # Save prepared data and fitted values beside this run's raw partitions.
+    df_train.to_csv(run_dir / "cleaned_train.csv", index=False)
+    df_validation.to_csv(run_dir / "cleaned_validation.csv", index=False)
+    df_test.to_csv(run_dir / "cleaned_test.csv", index=False)
 
-    encoders_path = output_dir / "encoders.joblib"
+    encoders_path = run_dir / "encoders.joblib"
+    imputation_values_path = run_dir / "imputation_values.json"
 
     joblib.dump(encoders, encoders_path)
+    toJsonManifest(imputation_values_path, imputation_values)
 
     manifest = {
+        "run_id": run_id,
         "paths": {
-            "train": str(output_dir / "cleaned_train.csv"),
-            "validation": str(output_dir / "cleaned_validation.csv"),
-            "test": str(output_dir / "cleaned_test.csv"),
+            "train": str(run_dir / "cleaned_train.csv"),
+            "validation": str(run_dir / "cleaned_validation.csv"),
+            "test": str(run_dir / "cleaned_test.csv"),
         },
         "preprocessing": {
             "encoders_ref": str(encoders_path),
+            "imputation_values_ref": str(imputation_values_path),
             "target": target,
         },
         "plan_applied": plan.model_dump(mode="json"),
     }
 
-    manifest_path = output_dir / "cleaned_partitions.json"
+    manifest_path = run_dir / "cleaned_partitions.json"
 
     toJsonManifest(manifest_path, manifest)
 
@@ -189,16 +204,21 @@ def cleaning_partitions(
         "target": target,
         "task_type": task_type,
     }
-    # Keep the original manifest available for analysis or another preparation plan.
-    return Command(update={
-        "cleaned_partitions_ref": str(manifest_path),
-        "status": "DATA_READY",
-        "target": target,
-        "partitions_ref": partitions_ref,
-        "task_type": task_type,
-        "messages": [ToolMessage(
-            content=json.dumps(summary),
-            name="cleaning_partitions",
-            tool_call_id=runtime.tool_call_id,
-        )],
-    })
+
+    # Keep the original manifest for later analysis or another preparation plan.
+    return Command(
+        update={
+            "cleaned_partitions_ref": str(manifest_path),
+            "status": "DATA_READY",
+            "target": target,
+            "partitions_ref": partitions_ref,
+            "task_type": task_type,
+            "messages": [
+                ToolMessage(
+                    content=json.dumps(summary),
+                    name="cleaning_partitions",
+                    tool_call_id=runtime.tool_call_id,
+                )
+            ],
+        }
+    )

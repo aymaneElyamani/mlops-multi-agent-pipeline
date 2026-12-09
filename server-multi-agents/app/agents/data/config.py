@@ -1,7 +1,6 @@
 
 
 from enum import StrEnum
-from pathlib import Path
 
 split_config = {
     "train_ratio": 0.6,
@@ -11,9 +10,6 @@ split_config = {
     "random_state": 42,
 }
 
-
-
-output_dir = Path("output")
 
 
 class ImputationConfig(StrEnum):

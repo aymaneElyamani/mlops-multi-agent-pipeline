@@ -56,6 +56,8 @@ def run_data_agent(state: PipelineState) :
     }
     result = _data_agent.invoke(agent_input)
     return {
+        "run_id": state["run_id"],
+        "partitions_ref": result["partitions_ref"],
         "target": result["target"],
         "task_type": result["task_type"],
         "cleaned_partitions_ref": result["cleaned_partitions_ref"],
