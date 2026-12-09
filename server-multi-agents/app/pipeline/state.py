@@ -2,6 +2,8 @@
 
 from typing import Literal, NotRequired, Optional, TypedDict
 
+from app.agents.agents_config import MLTypeProblem
+
 
 
 RunStatus = Literal[
@@ -9,6 +11,8 @@ RunStatus = Literal[
     "PENDING",
     "DATA_READY",
     "TRAINING_DATA_READY",
+    "MODELS_TRAINED",
+    "EVALUATING_DONE",
     "FAILED",
 ]
 
@@ -22,4 +26,14 @@ class PipelineState(TypedDict):
     partitions_ref: NotRequired[str | None]
     cleaned_partitions_ref: NotRequired[str | None]
     target: NotRequired[str | None]
-    task_type: NotRequired[str | None]
+    task_type: NotRequired[MLTypeProblem | None]
+    training_results_ref: NotRequired[str]
+    evaluation_results_ref: NotRequired[str]
+    final_model_ref: NotRequired[str]
+    final_model_metadata_ref: NotRequired[str]
+    selected_model_id: NotRequired[str]
+    selection_explanation: NotRequired[str]
+    test_partition_ref: NotRequired[str]
+    validation_ref: NotRequired[str]
+    preprocessing_refs: NotRequired[dict[str, str]]
+    feature_columns: NotRequired[list[str]]

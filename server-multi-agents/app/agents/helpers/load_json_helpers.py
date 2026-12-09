@@ -10,3 +10,9 @@ def get_partition_path(partitions_ref: str , mode:str):
 
     # print(f"Loaded manifest from {manifest_path}: {manifest}")
     return manifest["paths"][mode]  # Assuming mode is a list with one element, e.g., ["train"]
+
+
+def getAttributeFromJson(json_path: str, attribute: str):
+    path = Path(json_path)
+    data = json.loads(path.read_text())
+    return data.get(attribute, None)

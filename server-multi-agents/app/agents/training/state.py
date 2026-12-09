@@ -18,6 +18,15 @@ class TrainingAgentState(AgentState):
     run_id: str
     status: RunStatus
     cleaned_partitions_ref: str
+    evaluation_results_ref: NotRequired[str]
+    final_model_ref: NotRequired[str]
+    final_model_metadata_ref: NotRequired[str]
+    selected_model_id: NotRequired[str]
+    selection_explanation: NotRequired[str]
+    test_partition_ref: NotRequired[str]
+    validation_ref: NotRequired[str]
+    preprocessing_refs: NotRequired[dict[str, str]]
+    feature_columns: NotRequired[list[str]]
     target: str
     task_type: Literal["classification", "regression"]
     # Produced by the Training Agent.
