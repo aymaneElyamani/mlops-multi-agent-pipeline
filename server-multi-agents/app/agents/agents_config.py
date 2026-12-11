@@ -1,8 +1,11 @@
 
+import math
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from sklearn.exceptions import UndefinedMetricWarning
 from sklearn.metrics import (
     accuracy_score,
     f1_score,
@@ -116,3 +119,48 @@ def evaluation_config_for(task_type: str) -> TaskMetricConfig:
         raise ValueError(f"Unsupported task type: {task_type}") from error
 
     return METRICS_BY_TASK[task]
+
+
+def expected_selection_rules(config: TaskMetricConfig) -> dict[str, str]:
+    """Return the canonical validation selection rules for a task metric config."""
+    primary = config.primary_metric
+    return {
+        "primary_metric": primary.value,
+        "direction": config.metrics[primary].direction,
+        "tie_breaker": "model_id_ascending",
+    }
+
+
+def expected_metric_configuration(config: TaskMetricConfig) -> dict[str, object]:
+    """Return the canonical metric directions and conventions for a task config."""
+    return {
+        "metrics": {
+            metric.value: {"direction": setting.direction}
+            for metric, setting in config.metrics.items()
+        },
+        "conventions": config.conventions,
+    }
+
+
+def compute_task_metrics(
+    expected,
+    predictions,
+    config: TaskMetricConfig,
+) -> tuple[dict[str, float | None], list[str]]:
+    """Compute all configured metrics and track any undefined scores."""
+    metrics: dict[str, float | None] = {}
+    undefined_metrics: list[str] = []
+
+    for metric, setting in config.metrics.items():
+        with warnings.catch_warnings(record=True) as recorded:
+            warnings.simplefilter("always", UndefinedMetricWarning)
+            value = float(setting.function(expected, predictions))
+        undefined = not math.isfinite(value) or any(
+            issubclass(warning.category, UndefinedMetricWarning)
+            for warning in recorded
+        )
+        metrics[metric.value] = None if undefined else value
+        if undefined:
+            undefined_metrics.append(metric.value)
+
+    return metrics, undefined_metrics
