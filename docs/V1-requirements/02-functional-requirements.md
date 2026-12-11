@@ -1,5 +1,12 @@
 # Functional Requirements
 
+> Interim implementation (2026-12-08): the Training Agent now selects the
+> best eligible model using its configured primary validation metric and saves
+> that model with selection metadata. The save tool verifies the choice in
+> Python. The QA Agent and final test evaluation remain unimplemented; the
+> untouched test reference is retained for that later stage. The V1 sections
+> below still describe the intended QA-owned selection and Release workflow.
+
 ## 1. Overview
 
 Requirements are grouped by agent scope. Initial requirements are recorded for the Data, Training, QA, and Release Agent scopes. Open decisions are listed per scope.
@@ -24,13 +31,13 @@ Requirements are grouped by agent scope. Initial requirements are recorded for t
 | FR-007 | Training Agent | Train supervised candidate models | Required | AC-008 |
 | FR-008 | Training Agent | Evaluate candidates and report metrics | Required | AC-009 |
 | FR-009 | QA Agent | Compare candidates and return the best model | Required | AC-010 |
+| FR-016 | QA Agent | Evaluate the selected model on test | Required | AC-017 |
 | FR-010 | Release Agent | Save the selected trained model | Required | AC-011 |
 | FR-011 | Release Agent | Preserve fitted preprocessing | Required | AC-012 |
 | FR-012 | Release Agent | Create a versioned model package | Required | AC-013 |
 | FR-013 | Release Agent | Verify loading and prediction | Required | AC-014 |
 | FR-014 | Release Agent | Return release references and status | Required | AC-015 |
 | FR-015 | Data Agent | Split data before learned preparation | Required | AC-016 |
-| FR-016 | QA Agent | Evaluate the selected model on test | Required | AC-017 |
 | FR-017 | Data Agent | Infer the supervised task from the user prompt | Required | AC-018 |
 | FR-018 | Training Agent | Suggest a supervised training plan | Required | AC-019 |
 | FR-019 | Training Agent | Validate the suggested training plan | Required | AC-020 |
@@ -95,12 +102,12 @@ Requirements are grouped by agent scope. Initial requirements are recorded for t
 | Field | Requirement detail |
 |---|---|
 | Scope | Data Agent. |
-| Description | The system must save fully prepared train, validation, and test partitions as CSV files in the requested `/output` folder. |
+| Description | The system saves fully prepared train, validation, and test partitions as CSV files under the project-relative `output/<run_id>/` folder. |
 | Preconditions | Required preparation steps have completed successfully. |
 | Inputs | Prepared train, validation, and test partitions, target identification, feature schema, and fitted preprocessing references. |
 | Expected behavior | Export all three partitions. Provide train and validation file references with target and feature schema to Training; provide the prepared test reference to QA. Preserve fitted transformations for Release. |
 | Outputs | Ready-to-use partition CSV files, their locations and roles, feature/target metadata, and fitted preprocessing references. |
-| Business rules | File naming, CSV options, directory creation, overwrite policy, and whether `/output` is absolute or project-relative remain to be defined. |
+| Business rules | A run uses one validated `run_id` for every artifact. The split reserves `output/<run_id>/` and rejects an existing directory so another execution cannot overwrite that run. CSV options beyond the current implementation remain to be defined. |
 | Error behavior | A failed write must be reported as unsuccessful; the agent must not claim a successful export if the file was not written. |
 | Priority | Required. |
 | Dependencies | FR-001, FR-015, FR-003 when imputation is required, and FR-006 when encoding is required. Export follows all required preparation. |

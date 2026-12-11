@@ -13,6 +13,8 @@ RunStatus = Literal[
     "TRAINING_DATA_READY",
     "MODELS_TRAINED",
     "EVALUATING_DONE",
+    "QA_MODEL_SELECTED",
+    "QA_PASSED",
     "FAILED",
 ]
 
@@ -32,8 +34,15 @@ class PipelineState(TypedDict):
     final_model_ref: NotRequired[str]
     final_model_metadata_ref: NotRequired[str]
     selected_model_id: NotRequired[str]
+    selected_model_ref: NotRequired[str]
+    selection_metric: NotRequired[str]
+    selection_score: NotRequired[float]
+    selection_direction: NotRequired[str]
     selection_explanation: NotRequired[str]
+    validation_ranking: NotRequired[list[dict[str, object]]]
     test_partition_ref: NotRequired[str]
+    test_metrics: NotRequired[dict[str, float | None]]
+    qa_results_ref: NotRequired[str]
     validation_ref: NotRequired[str]
     preprocessing_refs: NotRequired[dict[str, str]]
     feature_columns: NotRequired[list[str]]

@@ -28,7 +28,7 @@ def main() -> int:
 
     print(json.dumps(printable_result, indent=2))
 
-    return 0 if result["status"] == "TRAINING_DATA_READY" else 1
+    return 0 if result["status"] == "QA_PASSED" else 1
 
 
 if __name__ == "__main__":
