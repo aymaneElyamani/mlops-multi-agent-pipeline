@@ -5,10 +5,12 @@ on:
     paths:
       - "server-multi-agents/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/backend-cd.yml"
   pull_request:
     paths:
       - "server-multi-agents/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/backend-cd.yml"
   workflow_dispatch:
 
 permissions:
@@ -76,93 +78,12 @@ jobs:
 
   deploy-kubernetes:
     name: Deploy to Kubernetes
-    runs-on: [self-hosted, windows, x64]
     needs: build-and-push
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/develop' &&
       vars.K8S_DEPLOY_ENABLED == 'true'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-kubectl@v4
-      - name: Verify Minikube access
-        shell: pwsh
-        run: |
-          kubectl config use-context minikube
-          if ($LASTEXITCODE -ne 0) { throw "Could not select the Minikube context." }
-          kubectl get nodes
-          if ($LASTEXITCODE -ne 0) { throw "The self-hosted runner cannot reach Minikube." }
-      - name: Configure application and registry secrets
-        env:
-          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
-          K8S_GROQ_API_KEY: ${{ secrets.K8S_GROQ_API_KEY }}
-        shell: pwsh
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:GHCR_USERNAME)) { throw "Add GHCR_USERNAME to GitHub Actions secrets." }
-          if ([string]::IsNullOrWhiteSpace($env:GHCR_READ_TOKEN)) { throw "Add GHCR_READ_TOKEN with read:packages permission." }
-          if ([string]::IsNullOrWhiteSpace($env:K8S_GROQ_API_KEY)) { throw "Add K8S_GROQ_API_KEY to GitHub Actions secrets." }
-          kubectl apply -f server-multi-agents/deploy/k8s/namespace.yaml
-          if ($LASTEXITCODE -ne 0) { throw "Could not apply the mlops namespace." }
-          $registrySecret = kubectl -n mlops create secret docker-registry ghcr-pull-secret `
-            --docker-server=ghcr.io `
-            "--docker-username=$env:GHCR_USERNAME" `
-            "--docker-password=$env:GHCR_READ_TOKEN" `
-            --dry-run=client -o yaml
-          if ($LASTEXITCODE -ne 0) { throw "Could not generate the GHCR pull secret." }
-          $registrySecret | kubectl apply -f -
-          if ($LASTEXITCODE -ne 0) { throw "Could not apply the GHCR pull secret." }
-          $apiSecret = kubectl -n mlops create secret generic mlops-api-secrets `
-            "--from-literal=GROQ_API_KEY=$env:K8S_GROQ_API_KEY" `
-            --dry-run=client -o yaml
-          if ($LASTEXITCODE -ne 0) { throw "Could not generate the API secret." }
-          $apiSecret | kubectl apply -f -
-          if ($LASTEXITCODE -ne 0) { throw "Could not apply the API secret." }
-      - name: Apply Kubernetes manifests
-        run: kubectl apply -k server-multi-agents/deploy/k8s
-      - name: Deploy image and wait for rollout
-        id: rollout
-        env:
-          IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
-        shell: pwsh
-        run: |
-          kubectl -n mlops set image deployment/mlops-api "api=$env:IMAGE_REF"
-          if ($LASTEXITCODE -ne 0) { throw "Could not update the Deployment image." }
-          kubectl -n mlops rollout status deployment/mlops-api --timeout=300s
-          if ($LASTEXITCODE -ne 0) { throw "The Deployment rollout did not complete successfully." }
-      - name: Generate deployment report
-        if: always()
-        env:
-          IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
-          ROLLOUT_STATUS: ${{ steps.rollout.outcome }}
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force reports | Out-Null
-          [ordered]@{
-            commit = $env:GITHUB_SHA
-            image = $env:IMAGE_REF
-            namespace = "mlops"
-            deployment = "mlops-api"
-            rollout = $env:ROLLOUT_STATUS
-          } | ConvertTo-Json | Set-Content -Path reports/deployment-report.json -Encoding utf8
-          @(
-            "## Kubernetes deployment report"
-            "- Commit: ``$env:GITHUB_SHA``"
-            "- Image: ``$env:IMAGE_REF``"
-            "- Namespace: ``mlops``"
-            "- Rollout: ``$env:ROLLOUT_STATUS``"
-            '```'
-          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          $resourceStatus = kubectl -n mlops get deployment,service,pvc,pods -o wide 2>&1
-          $resourceStatus | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          if ($LASTEXITCODE -ne 0) {
-            "Could not retrieve Kubernetes resource status." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          }
-          '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-      - name: Upload deployment report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: deployment-report
-          path: reports/deployment-report.json
-          if-no-files-found: warn
+    uses: ./.github/workflows/backend-cd.yml
+    with:
+      image_ref: ${{ needs.build-and-push.outputs.image_ref }}
+    secrets: inherit
