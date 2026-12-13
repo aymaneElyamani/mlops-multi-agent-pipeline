@@ -8,11 +8,11 @@ from app.agents.helpers.load_json_helpers import get_partition_path
 # TODO : In v2, Does Surface < 0 or equal 0 logic make sense? Should we consider Surface = 0 as a missing value?
 # TODO : In v2, Does is  it logic to count category like RABAT diff to rabat ?
 
-@tool
+@tool(description="Summarize the dataset partitions to help plan data cleaning.")
 def analyze_dataset(
     runtime: ToolRuntime[None, DataAgentState],
 ) -> dict[str, object]:
-    """Summarize the state's original partitions to guide data preparation."""
+    # Summarize the dataset partitions so the agent can build a cleaning plan.
     partitions_ref = runtime.state["partitions_ref"]
 
     train_path = get_partition_path(partitions_ref, mode="train")

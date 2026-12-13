@@ -1,4 +1,6 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langgraph.graph import END, START, StateGraph
 
 from app.agents.agents_config import MLTypeProblem
 from app.agents.data.state import DataAgentState
@@ -8,15 +10,23 @@ from app.agents.data.tools import (
     load_dataset,
     split_dataset,
 )
-from app.pipeline.state import PipelineState
 from app.services.llm import llm
 
 from .config import EncodingConfig, ImputationConfig
 
-_data_agent = create_agent(
+data_agent = create_agent(
     state_schema=DataAgentState,
     model=llm,
     tools=[load_dataset, split_dataset, analyze_dataset, cleaning_partitions],
+    middleware=[
+        HumanInTheLoopMiddleware(
+            interrupt_on={
+                "cleaning_partitions": {
+                    "allowed_decisions": ["approve", "edit", "reject"],
+                }
+            }
+        )
+    ],
     system_prompt=(
         "You are the Data Agent of a supervised ML pipeline. "
         "Call load_dataset, then identify the target and task type from "
@@ -40,10 +50,8 @@ _data_agent = create_agent(
 )
 
 
-
-def run_data_agent(state: PipelineState) :
-    agent_input = {
-        **state,
+def _prepare_messages(state: DataAgentState) -> dict[str, object]:
+    return {
         "messages": [
             {
                 "role": "user",
@@ -52,21 +60,23 @@ def run_data_agent(state: PipelineState) :
                     f"Dataset reference: {state['dataset_ref']}"
                 ),
             }
-        ],
-    }
-    result = _data_agent.invoke(agent_input)
-    return {
-        "run_id": state["run_id"],
-        "partitions_ref": result["partitions_ref"],
-        "target": result["target"],
-        "task_type": result["task_type"],
-        "cleaned_partitions_ref": result["cleaned_partitions_ref"],
-        "status": result["status"]
+        ]
     }
 
+
+_data_workflow = StateGraph(DataAgentState)
+_data_workflow.add_node("prepare", _prepare_messages)
+_data_workflow.add_node("agent", data_agent)
+_data_workflow.add_edge(START, "prepare")
+_data_workflow.add_edge("prepare", "agent")
+_data_workflow.add_edge("agent", END)
+
+run_data_agent = _data_workflow.compile()
+
+
 if __name__ == "__main__":
-    result = run_data_agent(
-        state={
+    result = run_data_agent.invoke(
+        {
             "cleaned_partitions_ref": None,
             "messages": [],
             "objective": "Predict the price of a house based on its features.",
@@ -75,7 +85,7 @@ if __name__ == "__main__":
             "status": "PENDING",
             "partitions_ref": None,
             "task_type": None,
-            "target": None
+            "target": None,
         }
     )
 

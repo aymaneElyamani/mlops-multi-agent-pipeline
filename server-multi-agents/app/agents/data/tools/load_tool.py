@@ -14,7 +14,7 @@ from app.agents.data.state import DataAgentState
 # with minio load_dataset( bucket_name: str, object_name: str) -> dict[str, Any]:)
 
 def load_dataset(runtime: ToolRuntime[None, DataAgentState]) -> dict[str, Any]:
-    """Read the state's dataset reference and return its schema, not its rows."""
+    # Read the dataset file and return only its path and schema, not its rows.
     dataset_path = runtime.state["dataset_ref"]
 
     # TODO: this just to test the tool In V1

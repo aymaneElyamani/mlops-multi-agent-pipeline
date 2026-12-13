@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def get_partition_path(partitions_ref: str , mode:str):
-    """Load the partition paths from the provided reference."""
+    # Read the path for a dataset split (train, validation, or test) from the manifest.
     manifest_path = Path(partitions_ref)
     manifest = json.loads(manifest_path.read_text())
 

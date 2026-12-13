@@ -1,4 +1,4 @@
-"""Preparation rules shared by Data state and tools."""
+# Data cleaning rules shared between the Data agent state and tools.
 
 from typing import Any, Literal
 

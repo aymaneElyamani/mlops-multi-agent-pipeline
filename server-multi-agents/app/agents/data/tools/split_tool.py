@@ -17,7 +17,7 @@ from ..config import split_config
 def split_dataset(
     runtime: ToolRuntime[None, DataAgentState],
 ) -> Command:
-    """Split the state's dataset and record the original partition manifest."""
+    # Split the dataset into train, validation, and test files and save the manifest.
     dataset_ref = runtime.state["dataset_ref"]
     run_id = runtime.state["run_id"]
     run_dir = run_output_dir(run_id)
