@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mlops-api-config
+  namespace: mlops
+data:
+  STORAGE_BACKEND: "minio"
+  MINIO_ENDPOINT: "http://minio.mlops.svc.cluster.local:9000"
+  MINIO_BUCKET: "mlops-artifacts"
+  JWT_EXPIRE_MINUTES: "720"
+  POSTGRES_DB: "mlops"
+  POSTGRES_USER: "mlops"
