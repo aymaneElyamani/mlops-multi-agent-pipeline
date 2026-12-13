@@ -1,24 +1,109 @@
+# API tests for health check, auth, datasets, and user pipeline runs.
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api import main
+from app.db.session import configure_database, init_db
+from app.services import dataset_service, pipeline_service
 
 
-def test_health_check_returns_ok():
-    response = TestClient(main.app).get("/health")
+@pytest.fixture
+def api_env(tmp_path, monkeypatch):
+    configure_database(f"sqlite:///{tmp_path / 'test.db'}")
+    init_db()
+    input_dir = tmp_path / "inputs"
+    input_dir.mkdir()
+    (input_dir / "houses.csv").write_text("size,price\n1,10\n", encoding="utf-8")
+    monkeypatch.setattr(dataset_service, "BACKEND_DIR", tmp_path)
+    monkeypatch.setattr(dataset_service, "INPUTS_DIR", input_dir)
+    monkeypatch.setattr(pipeline_service, "_pipeline_graph", None)
+    return TestClient(main.app), tmp_path, input_dir
 
+
+def _auth_headers(client: TestClient, username: str = "alice", password: str = "secret123") -> dict[str, str]:
+    resp = client.post("/auth/register", json={"username": username, "password": password})
+    assert resp.status_code == 201
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health_check_returns_ok(api_env):
+    client, _, _ = api_env
+    response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
-def test_post_pipeline_run_returns_release_handoff(tmp_path, monkeypatch):
-    input_dir = tmp_path / "inputs"
-    input_dir.mkdir()
-    (input_dir / "houses.csv").write_text("size,price\n1,10\n", encoding="utf-8")
-    monkeypatch.setattr(main, "BACKEND_DIR", tmp_path)
-    monkeypatch.setattr(main, "INPUTS_DIR", input_dir)
+def test_auth_register_login_me_and_rejections(api_env):
+    client, _, _ = api_env
+
+    # Unauthenticated access is rejected
+    assert client.get("/auth/me").status_code == 401
+    assert client.get("/pipeline/runs").status_code == 401
+
+    reg = client.post("/auth/register", json={"username": "alice", "password": "secret123"})
+    assert reg.status_code == 201
+    assert reg.json()["user"]["username"] == "alice"
+
+    # Duplicate username -> 409
+    dup = client.post("/auth/register", json={"username": "alice", "password": "secret123"})
+    assert dup.status_code == 409
+
+    # Wrong password -> 401
+    bad_login = client.post("/auth/login", json={"username": "alice", "password": "wrongpass"})
+    assert bad_login.status_code == 401
+
+    # Valid login + /auth/me
+    login = client.post("/auth/login", json={"username": "alice", "password": "secret123"})
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["username"] == "alice"
+
+
+def test_dataset_upload_list_delete_and_user_isolation(api_env):
+    client, _, _ = api_env
+    alice_headers = _auth_headers(client, "alice")
+    bob_headers = _auth_headers(client, "bob")
+
+    # Non-CSV rejected
+    bad_upload = client.post(
+        "/datasets/upload",
+        headers=alice_headers,
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+    )
+    assert bad_upload.status_code == 422
+
+    # Valid CSV uploaded by Alice
+    up = client.post(
+        "/datasets/upload",
+        headers=alice_headers,
+        files={"file": ("sales.csv", b"x,y\n1,2\n", "text/csv")},
+    )
+    assert up.status_code == 201
+    dataset_id = up.json()["id"]
+    assert up.json()["dataset_ref"].startswith("inputs/u")
+
+    # Alice sees it; Bob does not
+    assert len(client.get("/datasets", headers=alice_headers).json()) == 1
+    assert client.get("/datasets", headers=bob_headers).json() == []
+    assert client.delete(f"/datasets/{dataset_id}", headers=bob_headers).status_code == 404
+
+    # Alice deletes it
+    assert client.delete(f"/datasets/{dataset_id}", headers=alice_headers).status_code == 204
+    assert client.get("/datasets", headers=alice_headers).json() == []
+
+
+def test_post_pipeline_run_and_user_conversation_isolation(api_env, monkeypatch):
+    client, _, _ = api_env
+    alice_headers = _auth_headers(client, "alice")
+    bob_headers = _auth_headers(client, "bob")
+
     monkeypatch.setattr(
-        main,
-        "_execute_pipeline",
+        pipeline_service,
+        "execute_pipeline",
         lambda state: {
             **state,
             "status": "RELEASE_READY",
@@ -31,32 +116,37 @@ def test_post_pipeline_run_returns_release_handoff(tmp_path, monkeypatch):
         },
     )
 
-    response = TestClient(main.app).post(
+    response = client.post(
         "/pipeline/runs",
-        json={
-            "dataset_ref": "inputs/houses.csv",
-            "objective": "Predict the house price",
-        },
+        headers=alice_headers,
+        json={"dataset_ref": "inputs/houses.csv", "objective": "Predict the house price"},
     )
-
     assert response.status_code == 201
     payload = response.json()
+    run_id = payload["run_id"]
     assert payload["status"] == "RELEASE_READY"
-    assert payload["release_status"] == "RELEASE_READY"
     assert payload["target"] == "price"
 
+    # Alice sees her conversation; Bob cannot see or delete it
+    alice_runs = client.get("/pipeline/runs", headers=alice_headers).json()
+    assert len(alice_runs) == 1
+    assert alice_runs[0]["run_id"] == run_id
+    assert client.get("/pipeline/runs", headers=bob_headers).json() == []
+    assert client.get(f"/pipeline/runs/{run_id}", headers=bob_headers).status_code == 404
+    assert client.delete(f"/pipeline/runs/{run_id}", headers=bob_headers).status_code == 404
 
-def test_post_pipeline_run_rejects_paths_outside_inputs(tmp_path, monkeypatch):
-    input_dir = tmp_path / "inputs"
-    input_dir.mkdir()
-    outside = tmp_path / "secret.csv"
-    outside.write_text("value\nprivate\n", encoding="utf-8")
-    monkeypatch.setattr(main, "BACKEND_DIR", tmp_path)
-    monkeypatch.setattr(main, "INPUTS_DIR", input_dir)
+    assert client.delete(f"/pipeline/runs/{run_id}", headers=alice_headers).status_code == 204
+    assert client.get("/pipeline/runs", headers=alice_headers).json() == []
 
-    response = TestClient(main.app).post(
+
+def test_post_pipeline_run_rejects_paths_outside_inputs(api_env):
+    client, tmp_path, _ = api_env
+    headers = _auth_headers(client, "alice")
+    (tmp_path / "secret.csv").write_text("value\nprivate\n", encoding="utf-8")
+
+    response = client.post(
         "/pipeline/runs",
+        headers=headers,
         json={"dataset_ref": "../secret.csv", "objective": "Predict value"},
     )
-
     assert response.status_code == 422

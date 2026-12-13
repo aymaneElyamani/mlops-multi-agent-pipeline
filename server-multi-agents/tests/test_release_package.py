@@ -3,7 +3,10 @@ import json
 import joblib
 import pandas as pd
 import pytest
+from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyRegressor
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
 
 from app.agents.release.agent import run_release_agent
 from app.agents.release.tools import create_release_package
@@ -17,15 +20,21 @@ def successful_qa_state(tmp_path, monkeypatch):
     run_dir = config.output_dir / run_id
     run_dir.mkdir(parents=True)
 
+    raw_train = pd.DataFrame({"feature": [1.0, 2.0]})
+    preprocessor = ColumnTransformer(
+        transformers=[("imp_feature", SimpleImputer(strategy="mean"), ["feature"])],
+        remainder="passthrough",
+        verbose_feature_names_out=False,
+    ).set_output(transform="pandas")
+    transformed_train = preprocessor.fit_transform(raw_train)
+
+    preprocessor_path = run_dir / "preprocessor.joblib"
+    joblib.dump(preprocessor, preprocessor_path)
+
     model_path = run_dir / "candidate.joblib"
     model = DummyRegressor(strategy="constant", constant=12.5)
-    model.fit([[1.0], [2.0]], [10.0, 15.0])
+    model.fit(transformed_train, [10.0, 15.0])
     joblib.dump(model, model_path)
-
-    encoders_path = run_dir / "encoders.joblib"
-    joblib.dump({}, encoders_path)
-    imputation_path = run_dir / "imputation_values.json"
-    imputation_path.write_text("{}", encoding="utf-8")
 
     validation_path = run_dir / "cleaned_validation.csv"
     pd.DataFrame({"feature": [1.5], "target": [12.0]}).to_csv(
@@ -45,8 +54,9 @@ def successful_qa_state(tmp_path, monkeypatch):
                     "test": str(test_path),
                 },
                 "preprocessing": {
-                    "encoders_ref": str(encoders_path),
-                    "imputation_values_ref": str(imputation_path),
+                    "preprocessor_ref": str(preprocessor_path),
+                    "raw_feature_columns": ["feature"],
+                    "target": "target",
                 },
             }
         ),
@@ -65,8 +75,7 @@ def successful_qa_state(tmp_path, monkeypatch):
                 "selected_model_ref": str(model_path),
                 "cleaned_partitions_ref": str(cleaned_path),
                 "preprocessing_refs": {
-                    "encoders_ref": str(encoders_path),
-                    "imputation_values_ref": str(imputation_path),
+                    "preprocessor_ref": str(preprocessor_path),
                 },
                 "feature_columns": ["feature"],
                 "validation_ref": str(validation_path),
@@ -106,11 +115,18 @@ def test_release_package_copies_and_verifies_qa_selected_model(successful_qa_sta
 
     assert result["status"] == "RELEASE_READY"
     package_dir = config.output_dir / state["run_id"] / "release" / "v1.0.0"
+    pipeline_path = package_dir / "pipeline.joblib"
     metadata = json.loads((package_dir / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["selected_model_id"] == "candidate-1"
+    assert metadata["artifacts"] == {"pipeline": "pipeline.joblib"}
     assert metadata["verification"]["prediction_matches_source"] is True
-    assert (package_dir / "encoders.joblib").is_file()
-    assert (package_dir / "imputation_values.json").is_file()
+    assert pipeline_path.is_file()
+
+    # Verify the single saved Pipeline handles raw input with missing values directly.
+    loaded_pipeline = joblib.load(pipeline_path)
+    assert isinstance(loaded_pipeline, Pipeline)
+    pred = loaded_pipeline.predict(pd.DataFrame({"feature": [None]}))
+    assert pred.tolist() == [12.5]
 
 
 def test_release_rejects_a_different_pipeline_model(successful_qa_state):

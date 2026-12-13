@@ -1,0 +1,425 @@
+# Offline tests for human approval pause and resume across Data, Training, and Release.
+
+import io
+import json
+import sys
+from types import SimpleNamespace
+
+import joblib
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from sklearn.pipeline import Pipeline
+
+import app.config as app_config
+from app.api import main
+from app.db.session import configure_database, init_db
+from app.services import dataset_service, pipeline_service
+
+
+class RoutingFakeLLM(FakeMessagesListChatModel):
+    # Fake LLM that replays fixed tool calls during offline tests.
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+@pytest.fixture
+def hitl_test_env(tmp_path, monkeypatch):
+    configure_database(f"sqlite:///{tmp_path / 'hitl.db'}")
+    init_db()
+    monkeypatch.setattr(app_config, "output_dir", tmp_path / "output")
+    input_dir = tmp_path / "inputs"
+    input_dir.mkdir()
+    dataset_path = input_dir / "houses.csv"
+    pd.DataFrame(
+        {
+            "surface": [80, 120, 60, 95, None, 150, 70, 110, 85, 130, None],
+            "rooms": [3, 4, 2, 3, 3, 4, 2, 4, 3, 4, 2],
+            "city": [
+                "Casablanca",
+                "Rabat",
+                "Tanger",
+                "Casablanca",
+                "Rabat",
+                "Tanger",
+                "Tanger",
+                "Rabat",
+                "Casablanca",
+                "Casablanca",
+                "Rabat",
+            ],
+            "price": [
+                900000,
+                1400000,
+                650000,
+                1100000,
+                1000000,
+                1800000,
+                750000,
+                1300000,
+                900000,
+                1550000,
+                800000,
+            ],
+        }
+    ).to_csv(dataset_path, index=False)
+
+    monkeypatch.setattr(dataset_service, "BACKEND_DIR", tmp_path)
+    monkeypatch.setattr(dataset_service, "INPUTS_DIR", input_dir)
+    monkeypatch.setattr(pipeline_service, "_pipeline_graph", None)
+    return tmp_path
+
+
+def _register_headers(client: TestClient, username: str = "alice") -> dict[str, str]:
+    resp = client.post("/auth/register", json={"username": username, "password": "password123"})
+    assert resp.status_code == 201
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+def _install_full_hitl_graph(monkeypatch, responses):
+    fake_llm = RoutingFakeLLM(responses=responses)
+    monkeypatch.setitem(sys.modules, "app.services.llm", SimpleNamespace(llm=fake_llm))
+
+    for mod_name in (
+        "app.agents.data.agent",
+        "app.agents.training.agent",
+        "app.agents.qa.agent",
+        "app.agents.release.agent",
+        "app.pipeline.graph",
+    ):
+        sys.modules.pop(mod_name, None)
+
+    import app.pipeline.graph as graph_module
+
+    graph = graph_module.build_graph(checkpointer=InMemorySaver())
+    monkeypatch.setattr(pipeline_service, "_pipeline_graph", graph)
+    return graph
+
+
+def _data_responses(imputation_method="mean"):
+    return [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "load_dataset", "args": {}, "id": "d1", "type": "tool_call"}
+            ],
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "split_dataset", "args": {}, "id": "d2", "type": "tool_call"}
+            ],
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "analyze_dataset", "args": {}, "id": "d3", "type": "tool_call"}
+            ],
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "cleaning_partitions",
+                    "args": {
+                        "target": "price",
+                        "task_type": "regression",
+                        "plan": {
+                            "imputation": [
+                                {"column": "surface", "method": imputation_method}
+                            ],
+                            "encoding": [
+                                {"column": "city", "method": "one_hot", "parameters": {}}
+                            ],
+                        },
+                    },
+                    "id": "d4",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        AIMessage(content="Data preparation complete."),
+    ]
+
+
+def _training_and_qa_responses():
+    return [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "train_models",
+                    "args": {
+                        "training_plan": {
+                            "selectedModels": [
+                                {
+                                    "model_id": "lin_1",
+                                    "algorithm": "linear_regression",
+                                    "hyperparameters": {},
+                                }
+                            ]
+                        }
+                    },
+                    "id": "t1",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "evaluate_models", "args": {}, "id": "t2", "type": "tool_call"}
+            ],
+        ),
+        AIMessage(content="Training and validation evaluation finished."),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "select_best_model", "args": {}, "id": "q1", "type": "tool_call"}
+            ],
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "evaluate_selected_model_on_test",
+                    "args": {},
+                    "id": "q2",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        AIMessage(content="QA completed."),
+    ]
+
+
+def test_full_pipeline_pauses_at_data_training_and_release_then_completes(
+    hitl_test_env, monkeypatch,
+):
+    responses = _data_responses() + _training_and_qa_responses()
+    _install_full_hitl_graph(monkeypatch, responses)
+    client = TestClient(main.app)
+    headers = _register_headers(client, "alice")
+
+    # 1. Start pipeline -> pauses at Data (cleaning_partitions)
+    r1 = client.post(
+        "/pipeline/runs",
+        headers=headers,
+        json={"dataset_ref": "inputs/houses.csv", "objective": "Predict house price"},
+    )
+    assert r1.status_code == 201
+    d1 = r1.json()
+    run_id = d1["run_id"]
+    assert d1["status"] == "WAITING_APPROVAL"
+    assert d1["pending_approval"]["stage"] == "data"
+    assert d1["pending_approval"]["analysis_summary"]["row_count"] == 11
+    assert d1["assistant_message"] and "price" in d1["assistant_message"]
+    assert d1["artifacts"] == []
+
+    # 2. Approve Data -> pauses at Training (train_models)
+    r2 = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "approve"},
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["pending_approval"]["stage"] == "training"
+    assert len(d2["approvals"]) == 1
+    assert d2["assistant_message"] and "linear_regression" in d2["assistant_message"]
+    assert d2["artifacts"] == []
+
+    # 3. Edit Training plan -> runs Training + QA -> pauses at Release
+    edited_training_plan = {
+        "selectedModels": [
+            {
+                "model_id": "dt_edited",
+                "algorithm": "decision_tree_regressor",
+                "hyperparameters": {"max_depth": 3},
+            }
+        ]
+    }
+    r3 = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "edit", "plan": edited_training_plan},
+    )
+    assert r3.status_code == 200
+    d3 = r3.json()
+    assert d3["pending_approval"]["stage"] == "release"
+    assert d3["pending_approval"]["proposed_plan"]["selected_model_id"] == "dt_edited"
+    assert d3["assistant_message"] and "dt_edited" in d3["assistant_message"]
+    assert d3["artifacts"] == []
+
+    # Editing Release is rejected with 422
+    bad_edit = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "edit", "plan": {}},
+    )
+    assert bad_edit.status_code == 422
+
+    # 4. Approve Release -> RELEASE_READY + artifact download works
+    r4 = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "approve"},
+    )
+    assert r4.status_code == 200
+    d4 = r4.json()
+    assert d4["status"] == "RELEASE_READY"
+    assert len(d4["approvals"]) == 3
+    assert d4["assistant_message"] and "dt_edited" in d4["assistant_message"]
+
+    artifact_names = [a["name"] for a in d4["artifacts"]]
+    assert artifact_names == ["pipeline.joblib", "metadata.json", "qa_results.json"]
+
+    # Download pipeline.joblib and predict directly on raw house features
+    pipeline_url = next(
+        a["download_url"] for a in d4["artifacts"] if a["name"] == "pipeline.joblib"
+    )
+    pipe_resp = client.get(pipeline_url, headers=headers)
+    assert pipe_resp.status_code == 200
+    loaded_pipeline = joblib.load(io.BytesIO(pipe_resp.content))
+    assert isinstance(loaded_pipeline, Pipeline)
+    raw_pred = loaded_pipeline.predict(
+        pd.DataFrame([{"surface": None, "rooms": 3, "city": "Casablanca"}])
+    )
+    assert len(raw_pred) == 1
+
+    art_resp = client.get(f"/pipeline/runs/{run_id}/artifacts/qa_results.json", headers=headers)
+    assert art_resp.status_code == 200
+    assert json.loads(art_resp.text)["selected_model_id"] == "dt_edited"
+
+    # Duplicate resume -> 409
+    assert (
+        client.post(
+            f"/pipeline/runs/{run_id}/resume",
+            headers=headers,
+            json={"decision": "approve"},
+        ).status_code
+        == 409
+    )
+
+
+def test_edit_data_plan_and_reject_release_stops_without_packaging(
+    hitl_test_env, monkeypatch,
+):
+    responses = _data_responses(imputation_method="mean") + _training_and_qa_responses()
+    _install_full_hitl_graph(monkeypatch, responses)
+    client = TestClient(main.app)
+    headers = _register_headers(client, "alice")
+
+    run_id = client.post(
+        "/pipeline/runs",
+        headers=headers,
+        json={"dataset_ref": "inputs/houses.csv", "objective": "Predict house price"},
+    ).json()["run_id"]
+
+    edited_data_plan = {
+        "imputation": [{"column": "surface", "method": "max"}],
+        "encoding": [{"column": "city", "method": "ordinal", "parameters": {}}],
+    }
+    d2 = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "edit", "plan": edited_data_plan},
+    ).json()
+    assert d2["pending_approval"]["stage"] == "training"
+
+    cleaned_manifest = json.loads(
+        (hitl_test_env / "output" / run_id / "cleaned_partitions.json").read_text()
+    )
+    assert cleaned_manifest["plan_applied"] == edited_data_plan
+
+    d3 = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "approve"},
+    ).json()
+    assert d3["pending_approval"]["stage"] == "release"
+
+    d4 = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "reject", "feedback": "Score below threshold"},
+    ).json()
+    assert d4["status"] == "FAILED"
+    assert d4["release_status"] == "REJECTED"
+    assert not (hitl_test_env / "output" / run_id / "release").exists()
+
+
+def test_reject_data_plan_lets_llm_repropose(hitl_test_env, monkeypatch):
+    responses = _data_responses(imputation_method="mean")[:-1] + [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "cleaning_partitions",
+                    "args": {
+                        "target": "price",
+                        "task_type": "regression",
+                        "plan": {
+                            "imputation": [{"column": "surface", "method": "min"}],
+                            "encoding": [
+                                {"column": "city", "method": "ordinal", "parameters": {}}
+                            ],
+                        },
+                    },
+                    "id": "d5",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        AIMessage(content="Revised data preparation complete."),
+    ] + _training_and_qa_responses()
+    _install_full_hitl_graph(monkeypatch, responses)
+    client = TestClient(main.app)
+    headers = _register_headers(client, "alice")
+
+    run_id = client.post(
+        "/pipeline/runs",
+        headers=headers,
+        json={"dataset_ref": "inputs/houses.csv", "objective": "Predict house price"},
+    ).json()["run_id"]
+
+    revised = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={"decision": "reject", "feedback": "Use min and ordinal encoding."},
+    ).json()
+    assert revised["status"] == "WAITING_APPROVAL"
+    assert revised["pending_approval"]["stage"] == "data"
+    assert revised["pending_approval"]["proposed_plan"]["imputation"] == [
+        {"column": "surface", "method": "min"}
+    ]
+
+
+def test_api_returns_404_for_unknown_run_and_422_for_edit_without_plan(
+    hitl_test_env, monkeypatch,
+):
+    _install_full_hitl_graph(monkeypatch, _data_responses())
+    client = TestClient(main.app)
+    headers = _register_headers(client, "alice")
+
+    assert client.get("/pipeline/runs/missing-run", headers=headers).status_code == 404
+    assert (
+        client.post(
+            "/pipeline/runs/missing-run/resume",
+            headers=headers,
+            json={"decision": "approve"},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/pipeline/runs/missing-run/resume",
+            headers=headers,
+            json={"decision": "edit"},
+        ).status_code
+        == 422
+    )
