@@ -1,0 +1,126 @@
+<mxfile host="app.diagrams.net" modified="2026-12-12T10:22:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="mlops-hitl-context" name="cmp MLOps HITL Context">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="820" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Outer UML Frame -->
+        <mxCell id="frame" value="cmp MLOps HITL Pipeline Context" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;recursiveResize=0;container=1;collapsible=0;width=250;height=30;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontStyle=1;fontSize=13;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="20" y="20" width="1210" height="770" as="geometry" />
+        </mxCell>
+
+        <!-- Actor: Human / ML User -->
+        <mxCell id="human" value="&lt;b&gt;Human / ML User&lt;/b&gt;" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="frame">
+          <mxGeometry x="50" y="315" width="45" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Top External Component: LLM Service -->
+        <mxCell id="llm" value="&lt;b&gt;LLM Service (Groq)&lt;/b&gt;" style="shape=component;jettyWidth=24;jettyHeight=14;spacingLeft=22;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="frame">
+          <mxGeometry x="455" y="45" width="260" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Central Package: MLOps Multi-Agents -->
+        <mxCell id="platform" value="&lt;b&gt;MLOps Multi-Agents&lt;/b&gt;" style="shape=folder;fontStyle=1;spacingTop=2;tabWidth=185;tabHeight=28;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;align=left;spacingLeft=10;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=13;fontColor=#000000;" vertex="1" parent="frame">
+          <mxGeometry x="330" y="195" width="520" height="400" as="geometry" />
+        </mxCell>
+
+        <!-- Inside Package: Frontend -->
+        <mxCell id="frontend" value="&lt;b&gt;frontend (web UI)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;Shows proposed PreparationPlan + [Continue / Edit]&lt;/font&gt;" style="shape=component;jettyWidth=22;jettyHeight=12;spacingLeft=20;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="platform">
+          <mxGeometry x="35" y="50" width="450" height="72" as="geometry" />
+        </mxCell>
+
+        <!-- Inside Package: FastAPI Backend -->
+        <mxCell id="backend" value="&lt;b&gt;backend API (FastAPI)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;POST /runs | GET /runs/{id} | POST /approvals/{id}&lt;/font&gt;" style="shape=component;jettyWidth=22;jettyHeight=12;spacingLeft=20;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="platform">
+          <mxGeometry x="35" y="170" width="450" height="72" as="geometry" />
+        </mxCell>
+
+        <!-- Inside Package: LangGraph Agents -->
+        <mxCell id="langgraph" value="&lt;b&gt;LangGraph (Data → PAUSE → Clean → Train → QA)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;interrupt() after analyze_dataset · Command(resume=...) on continue&lt;/font&gt;" style="shape=component;jettyWidth=22;jettyHeight=12;spacingLeft=20;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=11;fontColor=#000000;" vertex="1" parent="platform">
+          <mxGeometry x="35" y="290" width="450" height="82" as="geometry" />
+        </mxCell>
+
+        <!-- Right-Top External Component: PostgreSQL Checkpointer -->
+        <mxCell id="postgres" value="&lt;b&gt;PostgreSQL&lt;br&gt;(Checkpointer)&lt;/b&gt;" style="shape=component;jettyWidth=24;jettyHeight=14;spacingLeft=22;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="frame">
+          <mxGeometry x="960" y="220" width="220" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Right-Bottom External Component: Artifact Storage -->
+        <mxCell id="storage" value="&lt;b&gt;Artifact Storage&lt;br&gt;(output/&amp;lt;run_id&amp;gt;/ / MinIO)&lt;/b&gt;" style="shape=component;jettyWidth=24;jettyHeight=14;spacingLeft=22;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="frame">
+          <mxGeometry x="960" y="465" width="220" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Bottom External Component: Config & Secrets -->
+        <mxCell id="secrets" value="&lt;b&gt;.env &amp;amp; Settings&lt;br&gt;(API Keys &amp;amp; DB URI)&lt;/b&gt;" style="shape=component;jettyWidth=24;jettyHeight=14;spacingLeft=22;whiteSpace=wrap;html=1;sketch=1;curveFitting=1;jiggle=2;fillColor=none;strokeColor=#000000;fontSize=12;fontColor=#000000;" vertex="1" parent="frame">
+          <mxGeometry x="455" y="655" width="260" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Flows: Human <-> Frontend -->
+        <mxCell id="flow_human_start" value="&lt;i&gt;1. Start run (dataset + prompt)&lt;br&gt;5. Click &quot;Continue / Approve&quot; «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.35;entryDx=0;entryDy=0;" edge="1" parent="frame" source="human" target="frontend">
+          <mxGeometry x="-0.15" y="18" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="73" y="270" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="flow_human_pause" value="&lt;i&gt;4. Show analysis + proposed plan (PAUSED)&lt;br&gt;8. Show final QA result «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="frame" source="frontend" target="human">
+          <mxGeometry x="0.15" y="-26" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="275" y="299" />
+              <mxPoint x="275" y="383" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Internal Flows inside Platform -->
+        <mxCell id="flow_fe_be" value="&lt;i&gt;2. POST /runs · 6. POST /approvals/{id} «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=10;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="platform" source="frontend" target="backend">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="flow_be_fe" value="&lt;i&gt;4b. __interrupt__ (plan) / status «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=10;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.8;exitY=0;exitDx=0;exitDy=0;entryX=0.8;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="platform" source="backend" target="frontend">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="flow_be_lg" value="&lt;i&gt;3. invoke(state, thread_id) · 7. Command(resume) «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=10;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="platform" source="backend" target="langgraph">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="flow_lg_be" value="&lt;i&gt;Pause / QA_PASSED «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=10;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.8;exitY=0;exitDx=0;exitDy=0;entryX=0.8;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="platform" source="langgraph" target="backend">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- External Flows -->
+        <mxCell id="flow_llm" value="&lt;i&gt;Infer task, suggest PreparationPlan &amp;amp; TrainingPlan&lt;br&gt;«flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;startArrow=open;startFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.49;entryY=0.07;entryDx=0;entryDy=0;" edge="1" parent="frame" source="llm" target="platform">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="flow_postgres" value="&lt;i&gt;Save checkpoints &amp;amp;&lt;br&gt;resume by thread_id «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;startArrow=open;startFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="frame" source="platform" target="postgres">
+          <mxGeometry y="16" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="flow_storage" value="&lt;i&gt;CSVs, models &amp;amp;&lt;br&gt;qa_results.json «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;startArrow=open;startFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.78;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="frame" source="platform" target="storage">
+          <mxGeometry y="-16" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="flow_secrets" value="&lt;i&gt;API keys, DB URI &amp;amp; config «flow»&lt;/i&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;sketch=1;curveFitting=1;jiggle=2;strokeColor=#000000;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.49;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="frame" source="secrets" target="platform">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
