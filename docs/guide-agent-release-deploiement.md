@@ -19,8 +19,9 @@ Sources : [graphe du pipeline](../server-multi-agents/app/pipeline/graph.py), [A
 - Le [Dockerfile](../server-multi-agents/Dockerfile) construit une image Python 3.12 et exécute l’application avec un utilisateur non-root.
 - Les datasets et les résultats ne sont pas inclus dans l’image. Kubernetes monte deux PVC `ReadWriteOnce` de 10 GiB : `pipeline-inputs` sur `/app/inputs` et `pipeline-output` sur `/app/output`.
 - Le service Kubernetes est `ClusterIP`; il n’est pas accessible publiquement par défaut.
-- Le workflow [Backend CI/CD](../.github/workflows/backend-ci.yml) exécute les tests et construit l’image. Il publie une image taguée par SHA et `develop` depuis `develop`; sur `main`, il publie une image taguée par SHA et `latest`.
-- Le job de déploiement Minikube s’exécute depuis `develop`, si `K8S_DEPLOY_ENABLED=true`, sur un runner Windows auto-hébergé ayant le contexte Minikube. Il ne s’exécute pas sur les pull requests.
+- Le workflow [Backend CI](../.github/workflows/backend-ci.yml) exécute les tests et construit l’image. Il publie une image taguée par SHA et `develop` depuis `develop`; sur `main`, il publie une image taguée par SHA et `latest`.
+- Le workflow réutilisable [Backend CD](../.github/workflows/backend-cd.yml) déploie cette image sur Minikube. Il est appelé par le job CD de `backend-ci.yml` après la publication réussie de l’image.
+- Le déploiement Minikube s’exécute depuis `develop`, si la variable de dépôt `K8S_DEPLOY_ENABLED` vaut exactement `true`, sur un runner Windows auto-hébergé ayant le contexte Minikube. Il ne s’exécute pas sur les pull requests.
 
 Les manifests sont dans [deploy/k8s](../server-multi-agents/deploy/k8s/).
 
@@ -30,7 +31,7 @@ Les manifests sont dans [deploy/k8s](../server-multi-agents/deploy/k8s/).
 - `kubectl kustomize deploy\k8s` : génération des manifests réussie.
 - Minikube a répondu avec un nœud `Ready` et une StorageClass `standard` par défaut.
 - Le runner Windows auto-hébergé a été vu `Idle` dans GitHub.
-- Le run GitHub Actions sur `develop` a passé les jobs `test` et `Build and publish container`, mais le job `Deploy to Kubernetes` a été `skipped`, car le workflow n’autorisait que `main`. Le workflow local a été ajusté pour publier une image `develop` et autoriser le CD Minikube sur `develop`; il faut pousser cette modification pour déclencher un nouveau run.
+- Le run GitHub Actions [49112521837](https://github.com/aymaneElyamani/mlops-multi-agent-pipeline/actions/runs/49112521837) sur `develop` a réussi pour `test` et `Build and publish container`, mais `Deploy to Kubernetes` a été `skipped`. Le workflow a été ajusté pour publier depuis `develop`; le job est appelé depuis un fichier CD réutilisable distinct. Dans ce run, la branche était déjà `develop`; le contrôle restant est la variable `K8S_DEPLOY_ENABLED`, qui doit valoir exactement `true`.
 
 Le déploiement réel sur Kubernetes n’a pas encore été confirmé. L’état d’un run GitHub Actions et le résultat du build Docker local doivent être vérifiés avant de considérer la chaîne de livraison validée.
 
@@ -128,7 +129,7 @@ Pour utiliser le workflow de déploiement :
 3. Démarrer le runner Windows auto-hébergé sur le PC qui a accès au contexte Minikube et vérifier qu’il apparaît `Idle` ou `Online`.
 4. Dans les secrets Actions du dépôt, configurer `GHCR_USERNAME`, `GHCR_READ_TOKEN` (permission `read:packages`) et `K8S_GROQ_API_KEY`.
 5. Pour ce Minikube local, le runner utilise le kubeconfig de son compte Windows : ne pas créer `KUBECONFIG_B64`.
-6. Après avoir vérifié le workflow et confirmé que le runner est disponible, activer la variable de dépôt `K8S_DEPLOY_ENABLED` avec la valeur `true`.
+6. Dans **Settings → Secrets and variables → Actions → Variables**, créer la variable de dépôt `K8S_DEPLOY_ENABLED` avec la valeur exacte `true`. Ce n’est pas un secret. Elle est obligatoire; sans elle, le job CD est ignoré même si les secrets sont configurés.
 
 Le PC, Docker Desktop, Minikube et le runner doivent rester en marche pendant le déploiement. Garder le runner réservé à ce dépôt et ne pas exécuter de workflow non fiable dessus.
 
