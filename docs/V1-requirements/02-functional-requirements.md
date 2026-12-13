@@ -1,11 +1,13 @@
 # Functional Requirements
 
-> Interim implementation (2026-12-08): the Training Agent now selects the
-> best eligible model using its configured primary validation metric and saves
-> that model with selection metadata. The save tool verifies the choice in
-> Python. The QA Agent and final test evaluation remain unimplemented; the
-> untouched test reference is retained for that later stage. The V1 sections
-> below still describe the intended QA-owned selection and Release workflow.
+> Interim implementation (2026-12-11): the Training Agent selects and saves
+> the best eligible validation candidate, and the QA Agent independently
+> verifies the selection and evaluates that fixed model on test. The Release
+> Agent packages the QA-selected model and fitted preprocessing, then verifies
+> loading and prediction. CI also builds the backend image; the delivery
+> workflow publishes it to GHCR and deploys to Kubernetes when cluster access
+> is configured. `POST /pipeline/runs` remains a synchronous pipeline endpoint,
+> not a model-inference endpoint.
 
 ## 1. Overview
 
@@ -16,7 +18,9 @@ Requirements are grouped by agent scope. Initial requirements are recorded for t
 | Data Agent | Split ownership and complete preparation specified; detailed policies remain open. |
 | Training Agent | LLM candidate suggestions, Python validation, fixed V1 algorithms and metrics specified; detailed configuration remains open. |
 | QA Agent | Validation-based selection and final test evaluation specified; detailed policies remain open. |
-| Release Agent | Model packaging, versioning, verification, and result reporting specified; open decisions remain. |
+| Release Agent | Model packaging, backend image publication, Kubernetes deployment, and reporting specified; cluster-specific settings remain open. |
+| Pipeline API | Synchronous pipeline-run endpoint specified. |
+| CI/CD | Tests, image build/publication, and gated Kubernetes deployment specified. |
 
 ## 2. Requirements Catalogue
 
@@ -41,6 +45,11 @@ Requirements are grouped by agent scope. Initial requirements are recorded for t
 | FR-017 | Data Agent | Infer the supervised task from the user prompt | Required | AC-018 |
 | FR-018 | Training Agent | Suggest a supervised training plan | Required | AC-019 |
 | FR-019 | Training Agent | Validate the suggested training plan | Required | AC-020 |
+| FR-020 | Pipeline API | Start a pipeline run over HTTP | Required | AC-021 |
+| FR-021 | Release Agent | Build the backend container image | Required | AC-022 |
+| FR-022 | Release Agent | Publish the image to GHCR | Required | AC-023 |
+| FR-023 | Release Agent | Deploy the image to Kubernetes | Required | AC-024 |
+| FR-024 | Release Agent | Generate a deployment report | Required | AC-025 |
 
 ## 3. Requirements by Scope
 
@@ -298,7 +307,7 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 
 **Purpose:** Prepare the QA-selected model for reuse by saving a versioned package containing the trained model, fitted preprocessing, and metadata; verify that it can be loaded and used for prediction.
 
-**Scope boundary:** V1 covers artifact packaging and verification through deterministic Python tools. A prediction API, Docker image creation, and Kubernetes deployment are excluded from this release scope. No LLM decision is required for these operations.
+**Scope boundary:** Model packaging and verification use deterministic Python code. Backend image creation, publication, and Kubernetes deployment run in GitHub Actions after CI; deployment is gated until cluster access is configured. No LLM decision is required.
 
 #### FR-010 — Save the selected trained model
 
@@ -308,9 +317,9 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 | Description | The system must save the trained model selected by the QA Agent. |
 | Preconditions | QA has selected a candidate and successfully completed its final test evaluation. |
 | Inputs | Completed QA result with separate validation and test metrics and the selected trained model. |
-| Expected behavior | Save the selected fitted model using an agreed serialization format without retraining it or selecting another candidate. |
-| Outputs | A saved model artifact and its location. |
-| Business rules | The saved model must correspond to the QA-selected candidate. Format, destination, and overwrite policy remain to be defined. |
+| Expected behavior | Save the QA-selected fitted model as a joblib artifact without retraining it or selecting another candidate. |
+| Outputs | A saved model artifact under `output/<run_id>/release/v1.0.0/`. |
+| Business rules | The saved model must correspond to the QA-selected candidate. A release package is created once per run/version; an existing package is not overwritten. |
 | Error behavior | Report failure if the selected model is unavailable or cannot be saved. Do not substitute another candidate silently. |
 | Priority | Required. |
 | Dependencies | FR-009 and FR-016. |
@@ -324,8 +333,8 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 | Description | The system must save the preprocessing required to apply the selected model to new input data. |
 | Preconditions | The fitted preprocessing associated with the selected model is available from data preparation. |
 | Inputs | Fitted imputation values or transformations, encoders, and feature schema. |
-| Expected behavior | Preserve the exact transformations and mappings used during training, including raw input columns, expected types, and transformed feature order. If target encoding is used, preserve its decoding information as well. |
-| Outputs | Reusable preprocessing artifacts associated with the saved model. |
+| Expected behavior | Copy the fitted encoder and imputation artifacts into the versioned release package and record the expected transformed feature order. |
+| Outputs | `encoders.joblib` and `imputation_values.json` associated with the saved model. |
 | Business rules | Do not refit preprocessing during release or prediction. A single serialized pipeline or separate artifacts may be used; the format remains to be defined. |
 | Error behavior | Report failure when required preprocessing is missing or incompatible with the selected model. |
 | Priority | Required. |
@@ -340,9 +349,9 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 | Description | The system must group the saved model, fitted preprocessing, and metadata into an identifiable versioned package. |
 | Preconditions | Model and required preprocessing artifacts have been saved successfully. |
 | Inputs | Model and preprocessing artifacts, QA results, feature schema, and execution references. |
-| Expected behavior | Create package metadata identifying its version, candidate, run, task type, expected schema, artifact locations, validation selection metrics, and final test metrics. Label each metric set with its evaluation role and split identifier. |
+| Expected behavior | Create `metadata.json` identifying version `1.0.0`, candidate, run, task type, expected schema, artifact locations, validation selection metrics, and final test metrics. Label validation and test references separately. |
 | Outputs | A versioned model package and its metadata. |
-| Business rules | The package must keep the model and its matching preprocessing together. Include dependency version information needed to identify the loading environment. Version naming and directory layout remain to be defined. |
+| Business rules | The package must keep the model and its matching preprocessing together in `output/<run_id>/release/v1.0.0/`. Include Python, NumPy, pandas, and scikit-learn versions. Do not overwrite an existing version. |
 | Error behavior | Missing required artifacts or metadata must prevent a successful release status. |
 | Priority | Required. |
 | Dependencies | FR-010 and FR-011. |
@@ -355,10 +364,10 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 | Scope | Release Agent. |
 | Description | The system must verify the saved package before declaring it ready for use. |
 | Preconditions | A versioned package and a valid prediction-check input are available. |
-| Inputs | Saved package, compatible raw input, and the corresponding pre-save prediction used as a reference. |
-| Expected behavior | Reload the saved model and preprocessing, prepare the check input, and run prediction. Check output shape and type, and compare the result with the pre-save prediction using an agreed tolerance where relevant. |
+| Inputs | Saved package and one prepared validation feature row, evaluated by both the source model and packaged model. |
+| Expected behavior | Reload the saved model, encoder, and imputation artifacts; check the preprocessing artifact formats; run prediction with the source and packaged model and require matching output shapes and predictions. |
 | Outputs | Verification result and any failure details. |
-| Business rules | This is an artifact loading and prediction check; it does not replace final model quality evaluation or change the QA selection. Check input sourcing and numeric tolerance remain to be defined. |
+| Business rules | This is an artifact loading and prediction check; it does not replace final model quality evaluation or change the QA selection. It uses prepared validation features, not test data, and requires exact prediction equality for the serialized model. |
 | Error behavior | Loading errors, missing transformations, incompatible input schemas, or incorrect predictions must prevent the package from being reported as ready. |
 | Priority | Required. |
 | Dependencies | FR-012. |
@@ -372,19 +381,103 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 | Description | The system must return the package references and release status after packaging and verification. |
 | Preconditions | A release attempt has completed or failed. |
 | Inputs | Package references, version, verification result, and any errors. |
-| Expected behavior | Return a successful result only when the package has been saved and its verification passed. Include package version, model location, preprocessing location, metadata location, and verification status. On failure, return an unsuccessful status and the reason. |
+| Expected behavior | Return a successful result only when the package has been saved and its verification passed. Include package and metadata references and verification status. On failure, return an unsuccessful status and the reason. |
 | Outputs | Release result with artifact paths or references and readiness status. |
-| Business rules | Packaging success does not mean an API or deployment exists. Exact status names and response format remain to be defined. |
+| Business rules | Packaging success alone does not mean the backend image was deployed. The CI/CD workflow reports container deployment separately. |
 | Error behavior | Do not claim a successful release if saving or verification failed. |
 | Priority | Required. |
 | Dependencies | FR-013. |
 | Acceptance criteria | AC-015. |
 
+#### FR-021 — Build the backend container image
+
+| Field | Requirement detail |
+|---|---|
+| Scope | Release Agent / CI/CD. |
+| Description | The system must build a container image for the FastAPI backend. |
+| Preconditions | Backend tests and the Python package build pass. |
+| Inputs | Backend source, lockfile, and Dockerfile. |
+| Expected behavior | Build the image on pull requests for validation without publishing it; tag publishable images with the source commit SHA. |
+| Outputs | A Docker image ready for publication. |
+| Business rules | The image must not contain `.env` files, credentials, local virtual environments, input datasets, or generated run output. |
+| Error behavior | A failed image build must fail the CI workflow and prevent publication or deployment. |
+| Priority | Required. |
+| Dependencies | CI test and build steps. |
+| Acceptance criteria | AC-022. |
+
+#### FR-022 — Publish the image to GHCR
+
+| Field | Requirement detail |
+|---|---|
+| Scope | Release Agent / CI/CD. |
+| Description | The system must publish the backend image to GitHub Container Registry. |
+| Preconditions | CI succeeds and the workflow is running on `main`. |
+| Inputs | Successfully built image, commit SHA, and GitHub Actions package-write permission. |
+| Expected behavior | Push a commit-tagged image and update the `latest` tag on `main`. Do not push images from pull requests. |
+| Outputs | GHCR image reference tagged with the commit SHA. |
+| Business rules | Authenticate with the workflow token for publication. The Kubernetes cluster pulls private images using a separate read-only registry credential. |
+| Error behavior | A failed registry login or push must fail the workflow and prevent deployment. |
+| Priority | Required. |
+| Dependencies | FR-021. |
+| Acceptance criteria | AC-023. |
+
+#### FR-023 — Deploy the image to Kubernetes
+
+| Field | Requirement detail |
+|---|---|
+| Scope | Release Agent / CI/CD. |
+| Description | The system must deploy the published backend image to Kubernetes. |
+| Preconditions | CI and GHCR publication succeed; the repository-level Windows self-hosted runner is online on the Minikube host; required secrets are configured; deployment is explicitly enabled. |
+| Inputs | Commit-tagged image reference, Kubernetes manifests, Minikube context available to the runner's Windows account, GHCR read credential, and application API key. |
+| Expected behavior | Apply the namespace, separate input/output PVCs, Deployment, and ClusterIP Service; update the Deployment to the commit-tagged image; wait for its `/health` readiness probe and rollout completion. Input CSVs must be populated in the input PVC before pipeline runs. |
+| Outputs | Kubernetes Deployment running the requested image, with input datasets and pipeline run output stored on separate persistent volumes. |
+| Business rules | Run only for `main` pushes or manual workflow runs on `main`, on the repository-level Windows self-hosted runner; never use that runner for pull-request jobs. Keep application and registry credentials in GitHub Actions Secrets and Kubernetes Secrets, never in source or the image. For local Minikube, use the runner account's existing kubeconfig instead of storing `KUBECONFIG_B64` in GitHub. Keep the deploy job disabled until the runner and cluster are ready. The current manifests request separate 10 GiB `ReadWriteOnce` PVCs and expose an internal `ClusterIP` Service. |
+| Error behavior | Missing credentials, failed manifest application, or failed rollout must fail the deploy job. |
+| Priority | Required. |
+| Dependencies | FR-022. |
+| Acceptance criteria | AC-024. |
+
+#### FR-024 — Generate a deployment report
+
+| Field | Requirement detail |
+|---|---|
+| Scope | Release Agent / CI/CD. |
+| Description | The system must create an auditable report for each Kubernetes deployment attempt. |
+| Preconditions | The deployment job has started. |
+| Inputs | Commit SHA, image reference, namespace, Deployment state, and rollout result. |
+| Expected behavior | Write a JSON report and GitHub Actions summary with the commit, image, namespace, Deployment, and rollout status. Upload the JSON report as a workflow artifact, including when rollout fails. |
+| Outputs | `deployment-report.json` and a workflow summary without credential values. |
+| Business rules | Do not include kubeconfig, registry tokens, or the application API key in the report. |
+| Error behavior | Report-generation or artifact-upload failures must be visible in the workflow. |
+| Priority | Required. |
+| Dependencies | FR-023. |
+| Acceptance criteria | AC-025. |
+
+### 3.5 Scope: Pipeline API
+
+**Purpose:** Start one supervised pipeline run over HTTP and return its final run and release status.
+
+**Scope boundary:** The endpoint accepts a dataset reference and objective, then invokes the existing Data, Training, QA, and Release graph. It does not expose predictions from a released model.
+
+#### FR-020 — Start a pipeline run over HTTP
+
+| Field | Requirement detail |
+|---|---|
+| Scope | Pipeline API. |
+| Description | The system must expose `POST /pipeline/runs` to start a pipeline run. |
+| Inputs | JSON body containing a non-empty `dataset_ref` and natural-language `objective`. |
+| Expected behavior | Resolve a CSV reference within `server-multi-agents/inputs/`, create a unique run identifier, invoke the pipeline, and return the final status, run identifier, task/target when available, and QA/release artifact references. Start the service with `uv run uvicorn app.api.main:app --reload` from `server-multi-agents/`. |
+| Outputs | HTTP 201 response containing `run_id`, `status`, optional QA/release references, and an error when the run does not reach release readiness. |
+| Business rules | References outside `inputs/`, absolute paths, missing files, and non-CSV files must be rejected. The endpoint runs the pipeline synchronously and never returns model predictions. |
+| Error behavior | Invalid input returns an explicit 4xx response. Pipeline execution exceptions remain errors; a completed unsuccessful stage is returned with its non-success status and reason. |
+| Priority | Required. |
+| Acceptance criteria | AC-021. |
+
 ## 4. Open Questions by Scope
 
 ### Data Agent
 
-- Which input formats are supported, and how are the dataset reference and user prompt submitted?
+- Which input formats beyond CSV are supported?
 - What structured error should report an ambiguous objective or target?
 - How should missing values in text or categorical columns be handled?
 - How should a column with no observed values be handled?
@@ -415,8 +508,18 @@ The LLM proposes multiple candidates from the allowlist for the validated task; 
 
 ### Release Agent
 
-- Which serialization format and output directory should be used?
-- How should versions, file names, and overwrite rules be defined?
+- Should joblib or the fixed `output/<run_id>/release/v1.0.0/` package location change?
+- Should versioning remain fixed at `1.0.0` per run, or support multiple releases per run?
 - Should the model and preprocessing be saved together or as separate artifacts?
-- Which input should be used for the prediction check, and what numeric tolerance is acceptable?
-- What exact release result schema and status names should be returned?
+- Should release and API status names or result fields expand beyond the current handoff?
+
+### Pipeline API
+
+- Should pipeline runs become asynchronous or be persisted and queryable in a later version?
+
+### Release Agent / CI/CD
+
+- Which Kubernetes StorageClass and PVC capacity should be used by the target cluster?
+- What Ingress, DNS, and TLS configuration should expose the ClusterIP Service outside the cluster?
+- Register a repository-level Windows self-hosted runner on the Minikube host and run it as the Windows account that has the Minikube kubeconfig.
+- Before enabling the repository variable `K8S_DEPLOY_ENABLED=true`, configure GitHub Actions Secrets `GHCR_USERNAME`, `GHCR_READ_TOKEN` (read:packages), and `K8S_GROQ_API_KEY`. Do not add `KUBECONFIG_B64` for the local Minikube runner.
