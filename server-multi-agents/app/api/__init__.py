@@ -1,1 +1,1 @@
-"""FastAPI application endpoints."""
+# FastAPI routes package.
