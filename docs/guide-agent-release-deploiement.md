@@ -19,7 +19,7 @@ Sources : [graphe du pipeline](../server-multi-agents/app/pipeline/graph.py), [A
 - Le [Dockerfile](../server-multi-agents/Dockerfile) construit une image Python 3.12 et exécute l’application avec un utilisateur non-root.
 - Les datasets et les résultats ne sont pas inclus dans l’image. Kubernetes monte deux PVC `ReadWriteOnce` de 10 GiB : `pipeline-inputs` sur `/app/inputs` et `pipeline-output` sur `/app/output`.
 - Le service Kubernetes est `ClusterIP`; il n’est pas accessible publiquement par défaut.
-- Le workflow [CI](../.github/workflows/backend-ci.yml) exécute les tests Python et valide le build Docker sans publier l’image.
+- Le workflow [CI](../.github/workflows/CI.yml) exécute les tests Python et valide le build Docker sans publier l’image.
 - Le workflow [CD](../.github/workflows/backend-cd.yml) est indépendant et apparaît séparément dans GitHub Actions. Sur `develop`, il rejoue les tests, publie l’image GHCR avec des tags SHA et `develop`, puis la déploie sur Minikube.
 - Le CD utilise le runner Windows auto-hébergé ayant le contexte Minikube. Il se déclenche sur les changements pertinents de `develop` ou manuellement avec `workflow_dispatch`; il n’est pas déclenché par les pull requests. Aucun `K8S_DEPLOY_ENABLED` n’est requis.
 
