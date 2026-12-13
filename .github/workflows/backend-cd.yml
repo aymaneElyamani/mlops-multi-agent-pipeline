@@ -6,7 +6,7 @@ on:
       - develop
     paths:
       - "server-multi-agents/**"
-      - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/CI.yml"
       - ".github/workflows/backend-cd.yml"
   workflow_dispatch:
 
