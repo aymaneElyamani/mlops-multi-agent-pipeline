@@ -5,10 +5,11 @@ from app.agents.qa.agent import run_qa_agent
 from app.agents.release.agent import run_release_agent
 from app.agents.training.agent import run_training_agent
 from app.pipeline.state import PipelineState
+from langgraph.graph import END, START, StateGraph
 
 
-def build_graph():
-    """Prepare data, train candidates, run QA, then package the selected model."""
+def build_graph(checkpointer=None):
+    # Build the pipeline graph: data, training, QA, and release.
     workflow = StateGraph(PipelineState)
 
     workflow.add_node("data", run_data_agent)
@@ -54,4 +55,4 @@ def build_graph():
     )
     workflow.add_edge("release", END)
 
-    return workflow.compile()
+    return workflow.compile(checkpointer=checkpointer)

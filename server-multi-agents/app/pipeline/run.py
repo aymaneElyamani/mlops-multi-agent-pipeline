@@ -1,4 +1,4 @@
-"""Run the ML pipeline from the command line."""
+# Run the ML pipeline from the terminal.
 
 import json
 from uuid import uuid4
@@ -8,7 +8,7 @@ from app.pipeline.state import PipelineState
 
 
 def main() -> int:
-    """Run the pipeline and print its final state."""
+    # Start a pipeline run and print the final state.
     initial_state: PipelineState = {
         "run_id": str(uuid4()),
         "dataset_ref": "inputs/houses.csv",

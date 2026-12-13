@@ -1,4 +1,4 @@
-"""Contrat initial du state partagé : références plutôt que DataFrames."""
+# Shared pipeline state using file paths instead of full tables.
 
 from typing import Literal, NotRequired, Optional, TypedDict
 
@@ -9,6 +9,7 @@ from app.agents.agents_config import MLTypeProblem
 RunStatus = Literal[
     "STARTING",
     "PENDING",
+    "WAITING_APPROVAL",
     "DATA_READY",
     "TRAINING_DATA_READY",
     "MODELS_TRAINED",
