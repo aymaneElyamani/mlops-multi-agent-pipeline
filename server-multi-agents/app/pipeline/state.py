@@ -15,6 +15,7 @@ RunStatus = Literal[
     "EVALUATING_DONE",
     "QA_MODEL_SELECTED",
     "QA_PASSED",
+    "RELEASE_READY",
     "FAILED",
 ]
 
@@ -46,3 +47,7 @@ class PipelineState(TypedDict):
     validation_ref: NotRequired[str]
     preprocessing_refs: NotRequired[dict[str, str]]
     feature_columns: NotRequired[list[str]]
+    release_package_ref: NotRequired[str]
+    release_metadata_ref: NotRequired[str]
+    release_status: NotRequired[str]
+    release_error: NotRequired[str]
