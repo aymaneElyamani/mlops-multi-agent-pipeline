@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: azure/setup-kubectl@v4
       - name: Verify Minikube access
-        shell: pwsh
+        shell: powershell
         run: |
           kubectl config use-context minikube
           if ($LASTEXITCODE -ne 0) { throw "Could not select the Minikube context." }
@@ -87,7 +87,7 @@ jobs:
           GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
           K8S_GROQ_API_KEY: ${{ secrets.K8S_GROQ_API_KEY }}
-        shell: pwsh
+        shell: powershell
         run: |
           if ([string]::IsNullOrWhiteSpace($env:GHCR_USERNAME)) { throw "Add GHCR_USERNAME to GitHub Actions secrets." }
           if ([string]::IsNullOrWhiteSpace($env:GHCR_READ_TOKEN)) { throw "Add GHCR_READ_TOKEN with read:packages permission." }
@@ -114,7 +114,7 @@ jobs:
         id: rollout
         env:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
-        shell: pwsh
+        shell: powershell
         run: |
           kubectl -n mlops set image deployment/mlops-api api="$env:IMAGE_REF"
           if ($LASTEXITCODE -ne 0) { throw "Could not update the Deployment image." }
@@ -125,7 +125,7 @@ jobs:
         env:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
           ROLLOUT_STATUS: ${{ steps.rollout.outcome }}
-        shell: pwsh
+        shell: powershell
         run: |
           New-Item -ItemType Directory -Force reports | Out-Null
           [ordered]@{
