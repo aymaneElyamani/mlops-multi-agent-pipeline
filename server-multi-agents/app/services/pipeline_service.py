@@ -1,0 +1,199 @@
+# Service to start runs, track history, handle approvals, and return output files.
+
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from fastapi import HTTPException
+from langgraph.types import Command
+from sqlalchemy.orm import Session
+
+from app.api.schemas import ApprovalRequest, PipelineRunRequest, PipelineRunResponse
+from app.config import run_output_dir
+from app.db.models import PipelineRun, User
+from app.repositories.pipeline_repository import PipelineRepository
+from app.services.dataset_service import DatasetService
+from app.services.hitl_service import (
+    build_resume_command,
+    collect_snapshot_messages,
+    to_pipeline_response,
+)
+from app.services.storage_service import StorageService, get_storage_service
+
+_pipeline_graph = None
+
+
+def get_pipeline_graph():
+    # Lazily compile and cache the checkpointed pipeline graph.
+    global _pipeline_graph
+    if _pipeline_graph is None:
+        from app.pipeline.checkpoints import get_checkpointer
+        from app.pipeline.graph import build_graph
+
+        _pipeline_graph = build_graph(checkpointer=get_checkpointer())
+    return _pipeline_graph
+
+
+def run_config(run_id: str) -> dict[str, dict[str, str]]:
+    return {"configurable": {"thread_id": run_id}}
+
+
+def execute_pipeline(initial_state: dict[str, object]) -> dict[str, object]:
+    # Start a new pipeline run using its run_id as the LangGraph thread_id.
+    run_id = str(initial_state["run_id"])
+    return get_pipeline_graph().invoke(initial_state, config=run_config(run_id))
+
+
+def get_pipeline_snapshot(run_id: str):
+    # Fetch the latest checkpointed state (including active subgraph interrupts).
+    return get_pipeline_graph().get_state(run_config(run_id), subgraphs=True)
+
+
+def resume_pipeline(run_id: str, command: Command) -> dict[str, object]:
+    # Resume an interrupted pipeline run using the same thread_id.
+    return get_pipeline_graph().invoke(command, config=run_config(run_id))
+
+
+def _read_messages_if_interrupted(run_id: str, result: dict[str, Any]) -> list[Any] | None:
+    messages = result.get("messages")
+    if result.get("__interrupt__"):
+        try:
+            collected = collect_snapshot_messages(get_pipeline_snapshot(run_id))
+            if collected:
+                return collected
+        except Exception:
+            pass
+    return messages
+
+
+class PipelineService:
+    def __init__(self, db: Session, storage: StorageService | None = None) -> None:
+        self._runs = PipelineRepository(db)
+        self._storage = storage or get_storage_service()
+        self._datasets = DatasetService(db, storage=self._storage)
+
+    def start_run(self, user: User, request: PipelineRunRequest) -> PipelineRunResponse:
+        dataset_path, dataset_ref, dataset_id = self._datasets.resolve_for_run(
+            user,
+            dataset_id=request.dataset_id,
+            dataset_ref=request.dataset_ref,
+        )
+        run_id = str(uuid4())
+        title = (request.title or request.objective).strip()[:160]
+        run = self._runs.create(
+            run_id=run_id,
+            user_id=user.id,
+            dataset_id=dataset_id,
+            title=title,
+            dataset_ref=dataset_ref,
+            objective=request.objective,
+            status="STARTING",
+        )
+
+        result = execute_pipeline(
+            {
+                "run_id": run_id,
+                "dataset_ref": str(dataset_path),
+                "objective": request.objective,
+                "status": "STARTING",
+            }
+        )
+        messages = _read_messages_if_interrupted(run_id, result)
+        response = to_pipeline_response(run, values=result, messages=messages)
+        self._sync_run_record(run, response)
+        self._storage.sync_run_directory(run_id, run_output_dir(run_id))
+        return response
+
+    def list_runs(self, user: User) -> list[PipelineRun]:
+        return self._runs.list_by_user(user.id)
+
+    def get_run(self, user: User, run_id: str) -> PipelineRunResponse:
+        run = self._require_user_run(user, run_id)
+        try:
+            snapshot = get_pipeline_snapshot(run_id)
+        except Exception:
+            snapshot = None
+
+        values = getattr(snapshot, "values", None)
+        if snapshot and isinstance(values, dict) and values:
+            return to_pipeline_response(
+                run,
+                values=values,
+                interrupts=getattr(snapshot, "interrupts", None),
+                messages=collect_snapshot_messages(snapshot),
+            )
+        return to_pipeline_response(run)
+
+    def resume_run(
+        self,
+        user: User,
+        run_id: str,
+        request: ApprovalRequest,
+    ) -> PipelineRunResponse:
+        run = self._require_user_run(user, run_id)
+        snapshot = get_pipeline_snapshot(run_id)
+        interrupts = getattr(snapshot, "interrupts", None)
+        if not interrupts:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Run {run_id} is not waiting for human approval",
+            )
+
+        command, stage, tool_name = build_resume_command(interrupts, request)
+        self._runs.add_approval(
+            run_id=run_id,
+            user_id=user.id,
+            stage=stage,
+            tool=tool_name,
+            decision=request.decision,
+            payload=request.model_dump(exclude_none=True),
+        )
+
+        result = resume_pipeline(run_id, command)
+        messages = _read_messages_if_interrupted(run_id, result)
+        response = to_pipeline_response(run, values=result, messages=messages)
+        self._sync_run_record(run, response)
+        self._storage.sync_run_directory(run_id, run_output_dir(run_id))
+        return response
+
+    def delete_run(self, user: User, run_id: str) -> None:
+        run = self._require_user_run(user, run_id)
+        self._runs.delete(run)
+
+    def get_artifact_path(self, user: User, run_id: str, artifact_name: str) -> Path:
+        self._require_user_run(user, run_id)
+        run_dir = run_output_dir(run_id).resolve()
+        candidate = (run_dir / artifact_name).resolve()
+        try:
+            candidate.relative_to(run_dir)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail="Invalid artifact path") from error
+        if not candidate.is_file() and self._storage.enabled:
+            try:
+                self._storage.download_file(f"runs/{run_id}/{artifact_name}", candidate)
+            except Exception as error:
+                raise HTTPException(
+                    status_code=404, detail=f"Artifact not found: {artifact_name}"
+                ) from error
+        if not candidate.is_file():
+            raise HTTPException(status_code=404, detail=f"Artifact not found: {artifact_name}")
+        return candidate
+
+    def _require_user_run(self, user: User, run_id: str) -> PipelineRun:
+        run = self._runs.get_by_run_id_for_user(run_id, user.id)
+        if run is None:
+            raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+        return run
+
+    def _sync_run_record(self, run: PipelineRun, response: PipelineRunResponse) -> None:
+        self._runs.update(
+            run,
+            status=response.status,
+            target=response.target,
+            task_type=response.task_type,
+            qa_results_ref=response.qa_results_ref,
+            release_status=response.release_status,
+            release_package_ref=response.release_package_ref,
+            release_metadata_ref=response.release_metadata_ref,
+            error=response.error,
+        )

@@ -1,5 +1,4 @@
-"""Configurer le provider LLM, les tools autorisés et les outputs structurés.
-"""
+# Load environment settings and create the Groq LLM client.
 
 from pathlib import Path
 
