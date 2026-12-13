@@ -112,7 +112,7 @@ METRICS_BY_TASK = {
 
 
 def evaluation_config_for(task_type: str) -> TaskMetricConfig:
-    """Return the metric policy for a supported task type."""
+    # Return the metric settings for a supported task type.
     try:
         task = MLTypeProblem(task_type)
     except ValueError as error:
@@ -122,7 +122,7 @@ def evaluation_config_for(task_type: str) -> TaskMetricConfig:
 
 
 def expected_selection_rules(config: TaskMetricConfig) -> dict[str, str]:
-    """Return the canonical validation selection rules for a task metric config."""
+    # Return the main validation rules used to pick the best model.
     primary = config.primary_metric
     return {
         "primary_metric": primary.value,
@@ -132,7 +132,7 @@ def expected_selection_rules(config: TaskMetricConfig) -> dict[str, str]:
 
 
 def expected_metric_configuration(config: TaskMetricConfig) -> dict[str, object]:
-    """Return the canonical metric directions and conventions for a task config."""
+    # Return the metric directions and rules for this task type.
     return {
         "metrics": {
             metric.value: {"direction": setting.direction}
@@ -147,7 +147,7 @@ def compute_task_metrics(
     predictions,
     config: TaskMetricConfig,
 ) -> tuple[dict[str, float | None], list[str]]:
-    """Compute all configured metrics and track any undefined scores."""
+    # Calculate all task metrics and list any scores that cannot be computed.
     metrics: dict[str, float | None] = {}
     undefined_metrics: list[str] = []
 

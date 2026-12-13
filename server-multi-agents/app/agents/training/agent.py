@@ -1,7 +1,8 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langgraph.graph import END, START, StateGraph
 
 from app.agents.training.state import TrainingAgentState
-from app.pipeline.state import PipelineState
 from app.services.llm import llm
 
 from ..agents_config import ALGORITHMS_BY_TASK
@@ -11,6 +12,15 @@ training_agent = create_agent(
     model=llm,
     tools=[train_models, evaluate_models, save_final_model],
     state_schema=TrainingAgentState,
+    middleware=[
+        HumanInTheLoopMiddleware(
+            interrupt_on={
+                "train_models": {
+                    "allowed_decisions": ["approve", "edit", "reject"],
+                }
+            }
+        )
+    ],
     system_prompt=(
         "Train and evaluate supervised ML models. "
         f"Choose algorithms for the requested task from: {ALGORITHMS_BY_TASK}. "
@@ -30,13 +40,9 @@ training_agent = create_agent(
 )
 
 
-def run_training_agent(state: PipelineState):
-    """Run the training agent with the given state."""
-
-    input_agent = {
-        **state,
+def _prepare_messages(state: TrainingAgentState) -> dict[str, object]:
+    return {
         "messages": [
-            *state.get("messages", []),
             {
                 "role": "user",
                 "content": (
@@ -44,7 +50,16 @@ def run_training_agent(state: PipelineState):
                     f"Target: {state['target']}\n"
                     f"Task type: {state['task_type']}"
                 ),
-            },
-        ],
+            }
+        ]
     }
-    return training_agent.invoke(input_agent)
+
+
+_training_workflow = StateGraph(TrainingAgentState)
+_training_workflow.add_node("prepare", _prepare_messages)
+_training_workflow.add_node("agent", training_agent)
+_training_workflow.add_edge(START, "prepare")
+_training_workflow.add_edge("prepare", "agent")
+_training_workflow.add_edge("agent", END)
+
+run_training_agent = _training_workflow.compile()

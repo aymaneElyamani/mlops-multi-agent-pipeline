@@ -1,4 +1,4 @@
-"""Compare candidate validation results and fix the best eligible model."""
+# Compare candidate models on validation and pick the best one.
 
 import json
 import math
@@ -17,7 +17,7 @@ from langgraph.types import Command
 
 
 def _load_and_verify_manifests(state: QAAgentState) -> tuple[dict, dict, dict]:
-    """Load run manifests and reject mismatched references, tasks, or targets."""
+    # Load the run manifests and make sure they all belong to the same run and task.
     run_id = state["run_id"]
     task_type = state["task_type"]
     target = state["target"]
@@ -50,7 +50,7 @@ def _load_and_verify_manifests(state: QAAgentState) -> tuple[dict, dict, dict]:
 
 
 def _index_training_models(training: dict) -> dict[str, dict]:
-    """Index trained candidate records by unique model_id."""
+    # Put all trained models into a dictionary using model_id as the key.
     models_by_id: dict[str, dict] = {}
     for model in training["models"]:
         model_id = model["model_id"]
@@ -65,7 +65,7 @@ def _collect_eligible_candidates(
     models_by_id: dict[str, dict],
     primary: str,
 ) -> list[dict]:
-    """Return comparable, successful candidates verified against training models."""
+    # Keep only successful models that have a valid score and match training results.
     seen_ids: set[str] = set()
     eligible: list[dict] = []
 
@@ -100,7 +100,7 @@ def _write_no_eligible_qa_failure(
     direction: str,
     tool_call_id: str,
 ) -> Command:
-    """Persist a failed QA manifest without inventing a winner or score."""
+    # Save a failed QA manifest when no candidate has a valid validation score.
     run_id = state["run_id"]
     qa_results_path = run_output_dir(run_id) / "qa_results.json"
     error_message = "No eligible candidate has a defined primary validation score"
@@ -140,9 +140,9 @@ def _write_no_eligible_qa_failure(
     )
 
 
-@tool
+@tool(description="Compare validation metrics and pick the best model before testing.")
 def select_best_model(runtime: ToolRuntime[None, QAAgentState]) -> Command:
-    """Compare validation metrics and fix the top-ranked candidate before test evaluation."""
+    # Compare validation scores and pick the best model before running the test check.
     state = runtime.state
     run_id = state["run_id"]
     task_type = state["task_type"]
@@ -176,10 +176,7 @@ def select_best_model(runtime: ToolRuntime[None, QAAgentState]) -> Command:
 
     require_run_file(winner["model_path"], run_id)
     preprocessing = cleaned["preprocessing"]
-    preprocessing_refs = {
-        "encoders_ref": preprocessing["encoders_ref"],
-        "imputation_values_ref": preprocessing["imputation_values_ref"],
-    }
+    preprocessing_refs = {"preprocessor_ref": preprocessing["preprocessor_ref"]}
     test_ref = cleaned["paths"]["test"]
     for reference in (*preprocessing_refs.values(), test_ref):
         require_run_file(reference, run_id)

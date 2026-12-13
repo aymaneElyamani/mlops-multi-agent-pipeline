@@ -16,6 +16,7 @@ class TrainingDataSummary(TypedDict):
 class TrainingAgentState(AgentState):
     # Received from the pipeline after Data finishes.
     run_id: str
+    objective: NotRequired[str]
     status: RunStatus
     cleaned_partitions_ref: str
     evaluation_results_ref: NotRequired[str]

@@ -1,4 +1,4 @@
-"""Validate references before reading artifacts from a pipeline run."""
+# Check file paths before reading saved files from a pipeline run.
 
 import json
 from pathlib import Path

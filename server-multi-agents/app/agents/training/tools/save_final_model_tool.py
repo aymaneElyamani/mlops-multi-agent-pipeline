@@ -1,4 +1,4 @@
-"""Save the selected model and its QA handoff metadata."""
+# Save the chosen model and its metadata for the next step.
 
 import json
 import math
@@ -27,10 +27,7 @@ def _save_model_files(
     metadata_path: Path,
     metadata: dict,
 ) -> None:
-    """Create both files without overwriting existing artifacts.
-
-    Remove files created by this call if copying or writing fails.
-    """
+    # Save both files without overwriting existing ones, and clean up if anything fails.
     model_created = False
     metadata_created = False
 
@@ -55,12 +52,12 @@ def _save_model_files(
         raise
 
 
-@tool
+@tool(description="Check the selected model, save it, and return its file references.")
 def save_final_model(
     selection: FinalModelSelection,
     runtime: ToolRuntime[None, TrainingAgentState],
 ) -> Command:
-    """Check the selected winner, save it, and return its QA references."""
+    # Check the chosen model, save its files, and return the references.
     state = runtime.state
     run_id = state["run_id"]
     config = evaluation_config_for(state["task_type"])
@@ -156,10 +153,7 @@ def save_final_model(
 
     # Preserve preprocessing and test data references for QA.
     preprocessing = cleaned["preprocessing"]
-    preprocessing_refs = {
-        "encoders_ref": preprocessing["encoders_ref"],
-        "imputation_values_ref": preprocessing["imputation_values_ref"],
-    }
+    preprocessing_refs = {"preprocessor_ref": preprocessing["preprocessor_ref"]}
 
     for reference in preprocessing_refs.values():
         require_run_file(reference, run_id)

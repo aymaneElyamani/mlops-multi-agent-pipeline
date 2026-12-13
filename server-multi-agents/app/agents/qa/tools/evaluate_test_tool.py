@@ -1,4 +1,4 @@
-"""Evaluate the fixed validation-selected model once on the held-out test partition."""
+# Test the selected model once on the test split and save the QA results.
 
 import json
 
@@ -17,9 +17,9 @@ from langchain.tools import ToolRuntime, tool
 from langgraph.types import Command
 
 
-@tool
+@tool(description="Evaluate the selected model once on the test split and save qa_results.json.")
 def evaluate_selected_model_on_test(runtime: ToolRuntime[None, QAAgentState]) -> Command:
-    """Score only the validation-selected model once on test and save the DC-003 handoff."""
+    # Score the selected model once on the test split and save the QA manifest.
     state = runtime.state
     run_id = state["run_id"]
     task_type = state["task_type"]

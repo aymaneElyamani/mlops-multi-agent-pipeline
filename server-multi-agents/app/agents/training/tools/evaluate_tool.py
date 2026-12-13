@@ -1,4 +1,4 @@
-"""Calculate validation metrics for every trained model."""
+# Calculate validation metrics for every trained model.
 
 import json
 import math
@@ -25,7 +25,7 @@ def _score_candidate(
     features: pd.DataFrame,
     expected: pd.Series,
 ) -> dict:
-    """Calculate a model's scores, or record its failure."""
+    # Score one model on validation data, or save the error if it fails.
     candidate = {
         "model_id": model_ref["model_id"],
         "algorithm": model_ref["algorithm"],
@@ -75,9 +75,9 @@ def _score_candidate(
     return candidate
 
 
-@tool
+@tool(description="Evaluate all trained models on the validation split and save results.")
 def evaluate_models(runtime: ToolRuntime[None, TrainingAgentState]) -> Command:
-    """Evaluate candidates on validation data and save their results."""
+    # Score all trained models on validation data and save the results.
     state = runtime.state
     run_id = state["run_id"]
     task_type = state["task_type"]

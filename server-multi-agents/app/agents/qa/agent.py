@@ -1,4 +1,4 @@
-"""QA Agent for validation-based model selection and held-out test evaluation."""
+# QA agent that picks the best model on validation and tests it once on the test split.
 
 from langchain.agents import create_agent
 
@@ -31,7 +31,7 @@ qa_agent = create_agent(
 
 
 def run_qa_agent(state: PipelineState) -> dict[str, object]:
-    """Run the QA agent and return its DC-003 selection and test evaluation fields."""
+    # Run the QA agent and return the selected model and test results.
     agent_input = {
         **state,
         "messages": [
