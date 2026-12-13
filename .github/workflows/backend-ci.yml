@@ -1,12 +1,18 @@
-name: Backend CI/CD
+name: CI
 
 on:
   push:
+    branches:
+      - main
+      - develop
     paths:
       - "server-multi-agents/**"
       - ".github/workflows/backend-ci.yml"
       - ".github/workflows/backend-cd.yml"
   pull_request:
+    branches:
+      - main
+      - develop
     paths:
       - "server-multi-agents/**"
       - ".github/workflows/backend-ci.yml"
@@ -18,6 +24,7 @@ permissions:
 
 jobs:
   test:
+    name: Tests and Python build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,58 +39,17 @@ jobs:
       - run: uv run pytest
       - run: uv build
 
-  build-and-push:
-    name: Build and publish container
+  build-container:
+    name: Validate Docker build
     runs-on: ubuntu-latest
     needs: test
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      image_ref: ${{ steps.image.outputs.image_ref }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Compute image reference
-        id: image
-        shell: bash
-        run: |
-          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
-          echo "image_name=$image" >> "$GITHUB_OUTPUT"
-          echo "image_ref=$image:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-          {
-            echo "tags<<EOF"
-            echo "$image:$GITHUB_SHA"
-            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-              echo "$image:latest"
-            elif [ "$GITHUB_REF" = "refs/heads/develop" ]; then
-              echo "$image:develop"
-            fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push image
+      - name: Build image without publishing
         uses: docker/build-push-action@v6
         with:
           context: ./server-multi-agents
           file: ./server-multi-agents/Dockerfile
-          push: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
-          tags: ${{ steps.image.outputs.tags }}
-
-  deploy-kubernetes:
-    name: Deploy to Kubernetes
-    needs: build-and-push
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/develop' &&
-      vars.K8S_DEPLOY_ENABLED == 'true'
-    uses: ./.github/workflows/backend-cd.yml
-    with:
-      image_ref: ${{ needs.build-and-push.outputs.image_ref }}
-    secrets: inherit
+          push: false
+          tags: mlops-backend:ci
