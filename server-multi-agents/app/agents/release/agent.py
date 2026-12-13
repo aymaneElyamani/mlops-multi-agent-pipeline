@@ -1,4 +1,6 @@
-"""Release Agent for packaging and verifying the QA-selected model."""
+# Release agent that packages and checks the model selected by QA.
+
+from langgraph.types import interrupt
 
 from app.pipeline.state import PipelineState
 
@@ -6,12 +8,53 @@ from .tools import create_release_package
 
 
 def run_release_agent(state: PipelineState) -> dict[str, object]:
-    """Package the fixed QA selection and return the release handoff."""
+    # Require human approval after QA passes, then package the fixed selection.
     if state.get("status") != "QA_PASSED":
         return {
             "status": "FAILED",
             "release_status": "FAILED",
             "release_error": "Release requires a successful QA evaluation",
+        }
+
+    resume_payload = interrupt(
+        {
+            "action_requests": [
+                {
+                    "name": "create_release_package",
+                    "args": {
+                        "selected_model_id": state.get("selected_model_id"),
+                        "selection_metric": state.get("selection_metric"),
+                        "selection_score": state.get("selection_score"),
+                        "test_metrics": state.get("test_metrics"),
+                        "qa_results_ref": state.get("qa_results_ref"),
+                    },
+                    "description": (
+                        "Human approval required before creating the release package "
+                        f"for model '{state.get('selected_model_id')}'."
+                    ),
+                }
+            ],
+            "review_configs": [
+                {
+                    "action_name": "create_release_package",
+                    "allowed_decisions": ["approve", "reject"],
+                }
+            ],
+        }
+    )
+
+    decisions = (
+        resume_payload.get("decisions", [])
+        if isinstance(resume_payload, dict)
+        else []
+    )
+    decision = decisions[0] if decisions else {}
+    if decision.get("type") != "approve":
+        return {
+            "status": "FAILED",
+            "release_status": "REJECTED",
+            "release_error": decision.get("message")
+            or "Release rejected by human reviewer",
         }
 
     try:
