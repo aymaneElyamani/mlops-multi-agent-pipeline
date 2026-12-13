@@ -19,9 +19,9 @@ Sources : [graphe du pipeline](../server-multi-agents/app/pipeline/graph.py), [A
 - Le [Dockerfile](../server-multi-agents/Dockerfile) construit une image Python 3.12 et exécute l’application avec un utilisateur non-root.
 - Les datasets et les résultats ne sont pas inclus dans l’image. Kubernetes monte deux PVC `ReadWriteOnce` de 10 GiB : `pipeline-inputs` sur `/app/inputs` et `pipeline-output` sur `/app/output`.
 - Le service Kubernetes est `ClusterIP`; il n’est pas accessible publiquement par défaut.
-- Le workflow [Backend CI](../.github/workflows/backend-ci.yml) exécute les tests et construit l’image. Il publie une image taguée par SHA et `develop` depuis `develop`; sur `main`, il publie une image taguée par SHA et `latest`.
-- Le workflow réutilisable [Backend CD](../.github/workflows/backend-cd.yml) déploie cette image sur Minikube. Il est appelé par le job CD de `backend-ci.yml` après la publication réussie de l’image.
-- Le déploiement Minikube s’exécute depuis `develop`, si la variable de dépôt `K8S_DEPLOY_ENABLED` vaut exactement `true`, sur un runner Windows auto-hébergé ayant le contexte Minikube. Il ne s’exécute pas sur les pull requests.
+- Le workflow [CI](../.github/workflows/backend-ci.yml) exécute les tests Python et valide le build Docker sans publier l’image.
+- Le workflow [CD](../.github/workflows/backend-cd.yml) est indépendant et apparaît séparément dans GitHub Actions. Sur `develop`, il rejoue les tests, publie l’image GHCR avec des tags SHA et `develop`, puis la déploie sur Minikube.
+- Le CD utilise le runner Windows auto-hébergé ayant le contexte Minikube. Il se déclenche sur les changements pertinents de `develop` ou manuellement avec `workflow_dispatch`; il n’est pas déclenché par les pull requests. Aucun `K8S_DEPLOY_ENABLED` n’est requis.
 
 Les manifests sont dans [deploy/k8s](../server-multi-agents/deploy/k8s/).
 
@@ -31,7 +31,7 @@ Les manifests sont dans [deploy/k8s](../server-multi-agents/deploy/k8s/).
 - `kubectl kustomize deploy\k8s` : génération des manifests réussie.
 - Minikube a répondu avec un nœud `Ready` et une StorageClass `standard` par défaut.
 - Le runner Windows auto-hébergé a été vu `Idle` dans GitHub.
-- Le run GitHub Actions [49112521837](https://github.com/aymaneElyamani/mlops-multi-agent-pipeline/actions/runs/49112521837) sur `develop` a réussi pour `test` et `Build and publish container`, mais `Deploy to Kubernetes` a été `skipped`. Le workflow a été ajusté pour publier depuis `develop`; le job est appelé depuis un fichier CD réutilisable distinct. Dans ce run, la branche était déjà `develop`; le contrôle restant est la variable `K8S_DEPLOY_ENABLED`, qui doit valoir exactement `true`.
+- Le run GitHub Actions [49113789676](https://github.com/aymaneElyamani/mlops-multi-agent-pipeline/actions/runs/49113789676) a réussi les tests et la publication GHCR, mais son ancien job CD a été ignoré. Les workflows autonomes CI et CD ont depuis été séparés; il faut pousser leurs nouveaux fichiers pour valider cette configuration.
 
 Le déploiement réel sur Kubernetes n’a pas encore été confirmé. L’état d’un run GitHub Actions et le résultat du build Docker local doivent être vérifiés avant de considérer la chaîne de livraison validée.
 
@@ -120,7 +120,7 @@ uv run pytest -q
 
 ### Préconditions
 
-Le workflow déploie Minikube depuis `develop`. La publication de l’image de production `latest` reste réservée à `main`. Les historiques `main` et `develop` ayant été identifiés comme sans ancêtre commun, ne pas tenter une fusion automatique sans coordination avec le responsable du dépôt.
+Le workflow CD déploie Minikube depuis `develop`. Le workflow CI est indépendant; le CD rejoue les tests avant publication et déploiement. Les historiques `main` et `develop` ayant été identifiés comme sans ancêtre commun, ne pas tenter une fusion automatique sans coordination avec le responsable du dépôt.
 
 Pour utiliser le workflow de déploiement :
 
@@ -129,7 +129,7 @@ Pour utiliser le workflow de déploiement :
 3. Démarrer le runner Windows auto-hébergé sur le PC qui a accès au contexte Minikube et vérifier qu’il apparaît `Idle` ou `Online`.
 4. Dans les secrets Actions du dépôt, configurer `GHCR_USERNAME`, `GHCR_READ_TOKEN` (permission `read:packages`) et `K8S_GROQ_API_KEY`.
 5. Pour ce Minikube local, le runner utilise le kubeconfig de son compte Windows : ne pas créer `KUBECONFIG_B64`.
-6. Dans **Settings → Secrets and variables → Actions → Variables**, créer la variable de dépôt `K8S_DEPLOY_ENABLED` avec la valeur exacte `true`. Ce n’est pas un secret. Elle est obligatoire; sans elle, le job CD est ignoré même si les secrets sont configurés.
+6. Vérifier que le workflow CD est déclenché par un push pertinent sur `develop`, ou le lancer manuellement depuis **Actions → CD → Run workflow**, en choisissant `develop`.
 
 Le PC, Docker Desktop, Minikube et le runner doivent rester en marche pendant le déploiement. Garder le runner réservé à ce dépôt et ne pas exécuter de workflow non fiable dessus.
 
@@ -161,8 +161,8 @@ Le Service est interne (`ClusterIP`). Pour publier l’API à l’extérieur du 
 ## 4. Points à terminer
 
 - Révoquer toute ancienne clé Groq exposée, en créer une nouvelle et actualiser `K8S_GROQ_API_KEY`.
-- Vérifier le résultat du workflow CI et du build d’image dans GitHub Actions.
-- Vérifier la publication GHCR et le déploiement Minikube depuis `develop`; décider avec l’équipe séparément comment intégrer les historiques de `develop` et `main`.
+- Vérifier séparément les entrées CI et CD dans GitHub Actions. Le CD doit passer ses tests, publier l’image GHCR, puis attendre le rollout Kubernetes.
+- Décider avec l’équipe séparément comment intégrer les historiques de `develop` et `main`.
 - Faire un premier déploiement Minikube et vérifier les PVC, les probes `/health` et la création d’un package Release.
 - Alimenter le PVC `pipeline-inputs` avec les datasets nécessaires.
 - Définir ultérieurement l’exposition externe de l’API si nécessaire (Ingress, DNS et TLS).
