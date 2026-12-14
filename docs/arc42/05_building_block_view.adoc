@@ -1,0 +1,85 @@
+[[section-building-block-view]]
+== Vue des Blocs de Construction
+
+Cette section décompose le système de manière hiérarchique : vue globale (Niveau 0), architecture interne du backend FastAPI (Niveau 1) et vue détaillée de l'orchestration multi-agents (Niveau 2).
+
+=== Niveau 0 : Système global
+
+image::5.0_level0.png[align="center", width="720"]
+
+Le système *mlops-multi-agent-pipeline* repose sur deux applications distinctes qui communiquent en REST/JSON :
+
+[cols="1,3" options="header"]
+.Blocs de Niveau 0
+|===
+| Bloc | Responsabilité
+| `front-multi-agents` | Interface web React + TypeScript + Tailwind CSS v4 permettant l'authentification, l'upload CSV, le suivi des conversations/pipelines, la validation HITL et le téléchargement des artefacts.
+| `server-multi-agents` | API REST FastAPI, gestion des utilisateurs et datasets, orchestration LangGraph des 4 agents ML, stockage MinIO et persistance PostgreSQL.
+|===
+
+=== Niveau 1 : Boîte blanche `server-multi-agents`
+
+image::5.1_level1-mlops_api.png[align="center", width="780"]
+
+Le backend applique une décomposition en couches strictes afin d'isoler l'exposition HTTP, la logique métier, la persistance relationnelle et l'exécution des agents ML.
+
+[cols="1,3" options="header"]
+.Blocs internes de `server-multi-agents::app`
+|===
+| Module | Responsabilité
+| <<api (Boîte noire),app/api>> | Point d'entrée FastAPI (`main.py`), injection de dépendances JWT/DB (`dependencies.py`), schémas Pydantic (`schemas.py`) et routeurs `auth.py`, `datasets.py`, `runs.py`.
+| <<services (Boîte noire),app/services>> | Services métier : `AuthService`, `DatasetService`, `PipelineService`, `StorageService`, `hitl_service.py` (formatage langage naturel & reprise HITL) et client `llm.py`.
+| <<repositories & db (Boîte noire),app/repositories & app/db>> | Modèles ORM SQLAlchemy (`users`, `datasets`, `pipeline_runs`, `run_approvals`), fabrique de sessions (`session.py`) et dépôts de requêtes typées.
+| <<pipeline (Boîte noire),app/pipeline>> | Définition de `PipelineState`, graphe `StateGraph` (`graph.py`), gestion du checkpointer `PostgresSaver` / `InMemorySaver` (`checkpoints.py`) et point d'entrée CLI (`run.py`).
+| <<agents (Boîte noire),app/agents>> | Quatre agents spécialisés (`data`, `training`, `qa`, `release`), leurs outils LangChain (`tools/`), leurs schémas Pydantic et la configuration centrale des métriques (`agents_config.py`).
+|===
+
+==== api (Boîte noire)
+
+Responsabilité:: Exposer l'API REST documentée OpenAPI (`/docs`), initialiser la base et le checkpointer dans le `lifespan` FastAPI, valider les payloads entrants et appliquer le middleware CORS.
+
+Interfaces::
+[cols="1,3" options="header"]
+|===
+| Route | Description
+| `/health` | Sonde de disponibilité (`{"status": "ok"}`) utilisée par Kubernetes et Docker.
+| `/auth/*` | Inscription (`POST /register`), connexion (`POST /login`) et profil courant (`GET /me`).
+| `/datasets/*` | Upload CSV (`POST /upload`), listage (`GET /`) et suppression (`DELETE /{dataset_id}`).
+| `/pipeline/runs/*` | Création d'un run (`POST`), historique (`GET`), détail (`GET /{run_id}`), reprise HITL (`POST /{run_id}/resume`), suppression (`DELETE /{run_id}`) et téléchargement d'artefacts (`GET /{run_id}/artifacts/{artifact_name}`).
+|===
+
+==== services (Boîte noire)
+
+Responsabilité:: Orchestrer les cas d'usage métier sans couplage aux détails HTTP :
+
+* `AuthService` (`app/services/auth_service.py`) : hachage salé `hashlib.scrypt` et génération/vérification de jetons JWT (`PyJWT`).
+* `DatasetService` (`app/services/dataset_service.py`) : validation des fichiers CSV (extension, taille, contenu non vide), upload vers MinIO (`s3://...`) et téléchargement temporaire local lors de l'exécution d'un run.
+* `StorageService` (`app/services/storage_service.py`) : client S3 `boto3` vers MinIO avec bascule transparente en mode `local` pour les tests hors-ligne.
+* `PipelineService` (`app/services/pipeline_service.py`) : cycle de vie d'un pipeline (création en base, invocation LangGraph, synchronisation des artefacts vers MinIO, reprise après approbation et accès sécurisé aux fichiers).
+* `hitl_service.py` (`app/services/hitl_service.py`) : extraction des interruptions, validation des décisions humaines (`approve`, `edit`, `reject`), génération des messages en langage naturel (`assistant_message`) et construction des liens de téléchargement (`artifacts`).
+
+==== repositories & db (Boîte noire)
+
+Responsabilité:: Encapsuler tout accès SQL via SQLAlchemy 2.x (`UserRepository`, `DatasetRepository`, `PipelineRepository`) en filtrant systématiquement par `user_id` pour garantir l'isolation des comptes.
+
+==== pipeline (Boîte noire)
+
+Responsabilité:: Assembler le graphe déterministe `START -> data -> training -> qa -> release -> END` avec routage conditionnel sur le statut (`DATA_READY`, `MODELS_EVALUATED`, `QA_PASSED`) et persistance d'état via `PostgresSaver`.
+
+==== agents (Boîte noire)
+
+Responsabilité:: Exécuter chaque étape du cycle ML supervisé via des outils déterministes (`pandas`, `scikit-learn`, `joblib`) pilotés par le LLM Groq.
+
+=== Niveau 2 : Orchestration Multi-Agents (`app/pipeline` + `app/agents`)
+
+image::5.2_level2-pipeline_agents.png[align="center", width="820"]
+
+[cols="1,2,2" options="header"]
+.Détail des 4 agents du pipeline
+|===
+| Agent | Outils principaux | Artefacts & Porte HITL
+| *1. Data Agent* (`app/agents/data/`) | `load_dataset`, `split_dataset`, `analyze_dataset`, `cleaning_partitions` | Produit `partitions.json`, `cleaned_*.csv`, `preprocessor.joblib` (`ColumnTransformer`) et `cleaned_partitions.json`. *Pause HITL* avant `cleaning_partitions` (`approve` / `edit` / `reject`).
+| *2. Training Agent* (`app/agents/training/`) | `train_models`, `evaluate_models` | Entraîne les candidats autorisés par tâche (`linear_regression`, `decision_tree_regressor`, `random_forest_regressor`, `logistic_regression`, `random_forest_classifier`) et génère `training_results.json` + `evaluation_results.json`. *Pause HITL* avant `train_models` (`approve` / `edit` / `reject`).
+| *3. QA Agent* (`app/agents/qa/`) | `select_best_model`, `evaluate_selected_model_on_test` | Classe les candidats sur validation (métrique primaire `MAE` ou `F1 macro`, départage par `model_id` croissant), fixe le gagnant, puis évalue une unique fois sur `cleaned_test.csv` et publie `qa_results.json` (`QA_PASSED`).
+| *4. Release Agent* (`app/agents/release/`) | `create_release_package` | *Pause HITL* (`approve` / `reject`) après `QA_PASSED`. Assemble `Pipeline([("preprocess", preprocessor), ("model", model)])` sans ré-entraînement, vérifie la cohérence des prédictions et écrit `release/v1.0.0/pipeline.joblib` + `metadata.json`.
+|===

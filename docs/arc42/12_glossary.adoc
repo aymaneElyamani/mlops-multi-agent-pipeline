@@ -1,0 +1,25 @@
+[[section-glossary]]
+== Glossaire
+
+[cols="1,1,3" options="header"]
+.Glossaire des termes métier et techniques
+|===
+| Terme | Synonyme(s) | Définition
+| arc42 | | Modèle libre et pragmatique de documentation d'architecture logicielle structuré en 12 chapitres.
+| Artefact | Artifact | Fichier produit par une étape du pipeline (`preprocessor.joblib`, `model_*.joblib`, `qa_results.json`, `pipeline.joblib`, `metadata.json`).
+| Checkpoint | Point de reprise | Instantané sérialisé de l'état LangGraph stocké dans PostgreSQL (`PostgresSaver`) permettant de mettre en pause et reprendre un pipeline par `thread_id`.
+| ColumnTransformer | Préprocesseur | Composant standard `scikit-learn` appliquant distinctement l'imputation numérique et l'encodage catégoriel par colonne, sauvegardé dans `preprocessor.joblib`.
+| Data Leakage | Fuite de données | Erreur méthodologique consistant à utiliser des informations des jeux de validation ou de test pendant le prétraitement ou l'entraînement.
+| FastAPI | | Framework web Python asynchrone utilisé pour exposer l'API REST typée (Pydantic + OpenAPI).
+| Groq | | Plateforme d'inférence LLM rapide utilisée par les agents via `langchain-groq`.
+| HITL | Human-in-the-Loop | Mécanisme imposant une validation humaine (`approve`, `edit`, `reject`) avant l'exécution d'opérations critiques.
+| JWT | JSON Web Token | Jeton signé (HS256) transmis dans l'en-tête `Authorization: Bearer` pour authentifier les appels API sans session serveur.
+| Kustomize | | Outil natif Kubernetes permettant d'assembler et appliquer les manifests de déploiement (`kubectl apply -k`).
+| LangGraph | | Framework d'orchestration d'agents à graphe d'états (`StateGraph`) prenant en charge le routage conditionnel, les interruptions et les checkpoints.
+| MinIO | Stockage S3 | Serveur de stockage objet compatible Amazon S3 hébergeant les datasets CSV et les artefacts des runs.
+| Pipeline (scikit-learn) | `pipeline.joblib` | Objet unique enchaînant le préprocesseur ajusté (`preprocess`) et l'estimateur final (`model`) pour prédire directement sur des données brutes.
+| PipelineState | État partagé | Contrat `TypedDict` partagé entre les 4 agents contenant uniquement des statuts, métadonnées et chemins de fichiers (jamais de lignes CSV).
+| QA Agent | Agent Qualité | Agent responsable de la sélection déterministe du meilleur modèle sur validation puis de son évaluation unique sur le jeu de test.
+| scrypt | | Fonction de dérivation de clé résistante aux attaques matérielles utilisée pour hacher les mots de passe utilisateurs.
+| SPA | Single Page Application | Application web client React + TypeScript + Tailwind CSS v4 communiquant avec l'API via REST/JSON.
+|===

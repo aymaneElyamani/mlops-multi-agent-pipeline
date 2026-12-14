@@ -1,0 +1,49 @@
+[[section-system-scope-and-context]]
+== Périmètre et Contexte du Système
+
+Ce chapitre situe *mlops-multi-agent-pipeline* dans son environnement : les acteurs humains qui interagissent avec lui et les services externes dont il dépend.
+
+=== Contexte Métier
+
+image::3.1_business-context.png[align="center", width="720"]
+
+.Data Scientist / Utilisateur ML
+
+L'utilisateur s'authentifie sur l'interface web, importe un dataset CSV, décrit son objectif prédictif en langage naturel, suit la progression du pipeline sur les 4 étapes (`Data -> Training -> QA -> Release`), valide ou ajuste chaque proposition d'agent, puis télécharge le package final `pipeline.joblib`.
+
+.Fournisseur LLM (Groq API)
+
+Service externe d'inférence LLM utilisé par les agents LangChain/LangGraph pour identifier le type de problème (régression ou classification), repérer la colonne cible, proposer un plan de nettoyage adapté et choisir les modèles candidats à entraîner.
+
+.Stockage Objet (MinIO / S3)
+
+Stockage persistant compatible S3 hébergeant les datasets CSV importés par les utilisateurs ainsi que l'ensemble des artefacts produits par chaque exécution (`preprocessor.joblib`, modèles candidats, rapports QA et package final `release/v1.0.0/`).
+
+.Base de données (PostgreSQL)
+
+Base relationnelle stockant les comptes utilisateurs, le catalogue des datasets, l'historique des conversations/runs, le journal d'audit des validations humaines (`run_approvals`) ainsi que les checkpoints LangGraph (`PostgresSaver`) nécessaires à la reprise après pause HITL.
+
+=== Contexte Technique
+
+image::3.2_technical-context.png[align="center", width="760"]
+
+La plateforme se compose de deux applications principales reliées à trois services d'infrastructure :
+
+.Frontend (`front-multi-agents`)
+
+Application Single Page (SPA) développée en React 19, TypeScript et Tailwind CSS v4. En développement, le serveur Vite (port `5173`) sert la SPA et proxifie les appels `/api/*` vers le backend FastAPI afin d'éviter tout problème CORS.
+
+.Backend (`server-multi-agents`)
+
+API HTTP Python 3.12 construite avec FastAPI et servie par Uvicorn (port `8000`). Elle orchestre le graphe multi-agents LangGraph, exécute localement les calculs `pandas` et `scikit-learn`, synchronise les fichiers vers MinIO via `boto3` et persiste l'état dans PostgreSQL via SQLAlchemy (`psycopg` v3) et `langgraph-checkpoint-postgres`.
+
+[cols="1,1,2" options="header"]
+.Interfaces et canaux techniques
+|===
+| Interface métier | Canal / Protocole | Format & Authentification
+| Interface utilisateur web | HTTP / HTTPS (port 5173) | SPA React + proxy Vite `/api`
+| API REST métier | HTTP / REST (port 8000) | JSON + multipart/form-data (upload CSV), en-tête `Authorization: Bearer <JWT>`
+| Inférence LLM | HTTPS TLS (sortant) | API Groq via `langchain-groq` + clé `GROQ_API_KEY`
+| Persistance relationnelle & checkpoints | TCP 5432 | PostgreSQL 16 via `SQLAlchemy` (`postgresql+psycopg://`) et `PostgresSaver`
+| Stockage fichiers & artefacts | HTTP 9000 (API) / 9001 (Console) | Protocole S3 (`boto3`) sur le bucket `mlops-artifacts`
+|===

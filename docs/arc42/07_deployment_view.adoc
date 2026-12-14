@@ -1,0 +1,36 @@
+[[section-deployment-view]]
+== Vue de Déploiement
+
+Le système prend en charge deux modes de déploiement principaux : un environnement de développement complet avec rechargement à chaud (`docker-compose.dev.yml`) et un déploiement Kubernetes (`server-multi-agents/deploy/k8s/`) testé sur Minikube.
+
+image::7_deployment.png[align="center", width="800"]
+
+=== Environnement de développement (`docker-compose.dev.yml`)
+
+Une seule commande (`docker compose -f docker-compose.dev.yml up --build`) orchestre quatre conteneurs sur un réseau Docker interne :
+
+[cols="1,1,2" options="header"]
+.Conteneurs de développement
+|===
+| Service | Port(s) exposés | Rôle et configuration
+| `frontend` | `5173` | Build à partir de `front-multi-agents/Dockerfile.dev` (Node 22 Alpine). Exécute Vite en mode HMR et proxifie `/api/*` vers `http://backend:8000`.
+| `backend` | `8000` | Build à partir de `server-multi-agents/Dockerfile.dev` (Python 3.12 + `uv`). Lance `uvicorn app.api.main:app --reload` avec montage volume de `app/` et `inputs/`.
+| `postgres` | `5432` | Image `postgres:16-alpine` avec healthcheck `pg_isready` et volume nommé `postgres_dev_data`.
+| `minio` | `9000`, `9001` | Image `cgr.dev/chainguard/minio:latest` servant l'API S3 (`:9000`) et la console web (`:9001`), avec volume persistant `minio_dev_data`.
+|===
+
+=== Environnement Kubernetes (`server-multi-agents/deploy/k8s/`)
+
+Les manifests Kustomize déploient le backend et ses dépendances dans le namespace dédié `mlops` :
+
+[cols="1,2" options="header"]
+.Ressources Kubernetes (namespace `mlops`)
+|===
+| Ressource | Description
+| `configmap.yaml` | Variables non sensibles (`STORAGE_BACKEND=minio`, `MINIO_ENDPOINT=http://minio:9000`, `MINIO_BUCKET=mlops-artifacts`).
+| `Secret mlops-api-secrets` | Secrets créés hors Git (`GROQ_API_KEY`, `DATABASE_URL`, `JWT_SECRET_KEY`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`).
+| `deployment.yaml` | Déploiement non-root (`UID 10001`) de l'image multi-stage `mlops-api`, sondes `readinessProbe` et `livenessProbe` sur `GET /health`, montage des PVCs `pipeline-inputs` et `pipeline-output`.
+| `postgres.yaml` | Déploiement `postgres:16-alpine`, service interne `postgres:5432` et PVC `postgres-data`.
+| `minio.yaml` | Déploiement `cgr.dev/chainguard/minio:latest` (`fsGroup: 65532`), service interne `minio:9000/9001` et PVC `minio-data`.
+| `ingress.yaml` | Exposition HTTP externe vers le service `mlops-api`.
+|===

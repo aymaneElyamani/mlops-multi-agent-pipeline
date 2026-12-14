@@ -1,0 +1,52 @@
+[[section-introduction-and-goals]]
+== Introduction et Objectifs
+
+Le projet *mlops-multi-agent-pipeline* est une plateforme web MLOps orientée *Human-in-the-Loop (HITL)* qui automatise le cycle complet d'un pipeline de Machine Learning supervisé (régression et classification) grâce à quatre agents spécialisés orchestrés par LangGraph.
+
+[quote, Edsger W. Dijkstra, On the nature of Computing Science]
+____
+La simplicité est une grande vertu, mais elle exige beaucoup de travail pour être atteinte et de l'éducation pour être appréciée.
+____
+
+=== Aperçu des Exigences
+
+.Qu'est-ce que mlops-multi-agent-pipeline ?
+
+L'objectif principal de la plateforme est de permettre à un utilisateur (Data Scientist ou ingénieur ML) d'importer un fichier CSV, de formuler en langage naturel ce qu'il souhaite prédire, puis de superviser un pipeline automatisé qui prépare les données, entraîne des modèles, sélectionne le meilleur candidat et produit un unique artefact `pipeline.joblib` prêt à l'inférence.
+
+.Fonctionnalités principales
+
+* *Authentification et isolation multi-utilisateurs* : inscription et connexion par identifiant/mot de passe (hachage `scrypt` + jeton JWT Bearer). Chaque compte possède ses propres datasets et son propre historique de conversations (pipelines).
+* *Gestion des datasets CSV* : upload direct vers le stockage objet MinIO (`s3://mlops-artifacts/...`), listage, réutilisation et suppression sécurisée.
+* *Orchestration multi-agents séquentielle* :
+  ** *Data Agent* : chargement du schéma (sans envoyer les lignes au LLM), découpage train/validation/test (60/20/20), analyse statistique et nettoyage via un `ColumnTransformer` scikit-learn (`preprocessor.joblib`).
+  ** *Training Agent* : entraînement de modèles candidats (Régression Linéaire, Arbre de Décision, Random Forest, Régression Logistique) et évaluation sur le jeu de validation.
+  ** *QA Agent* : sélection déterministe du meilleur modèle selon la métrique primaire (`MAE` en régression, `F1 macro` en classification), suivie d'une évaluation unique sur le jeu de test.
+  ** *Release Agent* : assemblage sans ré-entraînement d'un unique `sklearn.pipeline.Pipeline([("preprocess", preprocessor), ("model", model)])` vérifié et exporté dans `release/v1.0.0/pipeline.joblib`.
+* *Contrôle humain (HITL)* : pause persistante (`interrupt()` + `PostgresSaver`) avant le nettoyage des données, avant l'entraînement et avant la release, avec possibilité d'*Approuver*, *Modifier le plan* (éditeur visuel + JSON) ou *Rejeter avec feedback*.
+* *Restitution en langage naturel et téléchargement* : chaque étape renvoie un message clair compréhensible par un non-technicien (`assistant_message`), et la fin du pipeline expose des liens de téléchargement authentifiés (`pipeline.joblib`, `metadata.json`, `qa_results.json`).
+
+=== Objectifs de Qualité
+
+[cols="0,1,3" options="header"]
+.Objectifs de qualité prioritaires
+|===
+| N° | Qualité | Motivation
+| 1 | Fiabilité ML (Zéro fuite de données) | Le split train/validation/test est exécuté avant toute transformation ; l'imputation et l'encodage sont appris uniquement sur `train` et le jeu de `test` n'est évalué qu'une seule fois sur le modèle gagnant.
+| 2 | Contrôle Humain & Traçabilité | Chaque décision critique passe par une porte de validation humaine persistée en base (`run_approvals` + checkpoints LangGraph) permettant d'auditer et de reprendre un run à tout moment.
+| 3 | Simplicité de Déploiement | Le livrable final est un unique fichier `pipeline.joblib` pur `scikit-learn` capable de prédire directement sur des données brutes sans code de prétraitement externe.
+| 4 | Sécurité & Isolation | Les données, runs et artefacts sont strictement isolés par utilisateur (`user_id`) et par `run_id` (`require_run_file`). Les lignes de données brutes ne sont jamais exposées au LLM.
+| 5 | Testabilité hors-ligne | L'ensemble de la chaîne (API, HITL, packaging Release, stockage) doit pouvoir être testé de manière déterministe via `pytest` sans dépendre de Groq ni de MinIO.
+|===
+
+=== Parties Prenantes (Stakeholders)
+
+[options="header",cols="1,2"]
+.Parties prenantes du projet
+|===
+| Rôle | Attentes et objectifs
+| Data Scientist / Utilisateur ML | Charger un CSV, piloter le pipeline en langage naturel, inspecter/ajuster les plans proposés et télécharger un modèle fiable prêt à l'emploi.
+| Ingénieur MLOps / DevOps | Disposer d'une pile reproductible en développement (`docker-compose.dev.yml`) et déployable sur Kubernetes (manifests Kustomize + ConfigMap + Secrets + PVCs).
+| Développeurs Backend & Frontend | Maintenir une architecture en couches claire (`repositories -> services -> api`), des schémas Pydantic typés et une interface React + TypeScript modulaire.
+| Encadrants / Évaluateurs académiques | Vérifier la conformité aux exigences V1 (contrats de données, absence de data leakage, tests automatisés, documentation arc42 complète).
+|===

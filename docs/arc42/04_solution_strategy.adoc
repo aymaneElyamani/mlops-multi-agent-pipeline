@@ -1,0 +1,32 @@
+[[section-solution-strategy]]
+== Stratégie de Solution
+
+Les décisions structurantes suivantes répondent directement aux <<Objectifs de Qualité,objectifs de qualité>> et aux <<Contraintes Techniques,contraintes techniques>>.
+
+.1. Orchestration multi-agents pilotée par état partagé (LangGraph)
+
+Plutôt qu'un agent monolithique difficile à contrôler, le pipeline est découpé en quatre nœuds spécialisés (`data`, `training`, `qa`, `release`) reliés par des transitions conditionnelles dans un `StateGraph(PipelineState)`. L'état partagé transporte uniquement des références de fichiers et des statuts (`STARTING`, `DATA_READY`, `MODELS_EVALUATED`, `QA_PASSED`, `RELEASE_READY`, `FAILED`), garantissant qu'aucune ligne de dataset n'entre dans le contexte du LLM.
+
+.2. Validation humaine native par interruptions et checkpoints (HITL)
+
+Pour mettre le pipeline en pause de façon fiable sans bloquer de thread serveur :
+
+* Les agents *Data* et *Training* utilisent `HumanInTheLoopMiddleware` de LangChain sur les outils critiques (`cleaning_partitions`, `train_models`).
+* L'agent *Release* utilise la primitive `interrupt()` de LangGraph avant `create_release_package`.
+* L'état complet du graphe est persisté dans PostgreSQL via `PostgresSaver` (clé `thread_id = run_id`), avec repli automatique sur `InMemorySaver` en test SQLite. Un redémarrage du serveur ne fait donc pas perdre une conversation en attente d'approbation.
+
+.3. Artefact de production unique (`sklearn.pipeline.Pipeline`)
+
+Au lieu d'exporter des scripts de nettoyage sur mesure et plusieurs fichiers séparés (`encoders.joblib` + `imputation_values.json` + `model.joblib`), l'outil `cleaning_partitions` ajuste un `ColumnTransformer` scikit-learn standard (`SimpleImputer` + `OneHotEncoder`/`OrdinalEncoder`, `remainder="passthrough"`) sauvegardé dans `preprocessor.joblib`. Lors de la phase Release, le préprocesseur déjà ajusté et le modèle gagnant QA sont assemblés sans ré-entraînement en un unique `Pipeline([("preprocess", preprocessor), ("model", model)])` vérifié et exporté sous `release/v1.0.0/pipeline.joblib`.
+
+.4. Architecture backend en couches (`repositories -> services -> api`)
+
+Le backend FastAPI sépare strictement :
+
+* `app/api/` : validation des requêtes/réponses Pydantic et routage HTTP (`auth.py`, `datasets.py`, `runs.py`).
+* `app/services/` : logique métier, sécurité JWT/scrypt, stockage MinIO, traduction des états LangGraph en réponses naturelles (`hitl_service.py`) et exécution des runs (`pipeline_service.py`).
+* `app/repositories/` et `app/db/` : requêtes SQLAlchemy isolées par `user_id`.
+
+.5. Expérience utilisateur orientée conversation
+
+L'interface React (`front-multi-agents`) représente chaque pipeline comme une conversation dotée d'un rail de progression à 4 étapes, d'explications en langage naturel (`assistant_message`), d'un éditeur visuel de plans (avec bascule JSON avancée) et de boutons de téléchargement direct à la fin de la release.

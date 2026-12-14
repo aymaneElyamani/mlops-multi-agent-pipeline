@@ -1,0 +1,73 @@
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="lvl2-agents" name="Niveau 2 - Agents &amp; Graphe LangGraph">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="680" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="cmp Niveau 2 - Orchestration Multi-Agents (LangGraph)" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=460;height=28;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontFamily=Helvetica;fontSize=12;fontStyle=1;align=left;spacingLeft=10;sketch=1;curveFitting=1;jiggle=1;" vertex="1" parent="1">
+          <mxGeometry x="16" y="16" width="1248" height="648" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="&lt;b&gt;PipelineState&lt;/b&gt; (références fichiers uniquement : dataset_ref, partitions_ref, cleaned_partitions_ref, training_results_ref, qa_results_ref, release_package_ref)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="48" y="62" width="1184" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="&lt;b&gt;1. Data Agent&lt;/b&gt;&lt;br&gt;&lt;br&gt;• load_dataset&lt;br&gt;• split_dataset (60/20/20)&lt;br&gt;• analyze_dataset&lt;br&gt;• cleaning_partitions [HITL]&lt;br&gt;  → ColumnTransformer&lt;br&gt;  → preprocessor.joblib" style="shape=component;align=left;verticalAlign=top;spacingTop=10;spacingLeft=32;spacingRight=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="48" y="155" width="245" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="&lt;b&gt;2. Training Agent&lt;/b&gt;&lt;br&gt;&lt;br&gt;• train_models [HITL]&lt;br&gt;  (LinReg, Tree, RF, LogReg)&lt;br&gt;• evaluate_models&lt;br&gt;  (validation split)&lt;br&gt;  → model_*.joblib&lt;br&gt;  → evaluation_results.json" style="shape=component;align=left;verticalAlign=top;spacingTop=10;spacingLeft=32;spacingRight=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="360" y="155" width="245" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="&lt;b&gt;3. QA Agent&lt;/b&gt;&lt;br&gt;&lt;br&gt;• select_best_model&lt;br&gt;  (métrique MAE / F1)&lt;br&gt;• evaluate_selected_model&lt;br&gt;  (1 seule éval. sur test)&lt;br&gt;  → qa_results.json&lt;br&gt;  (statut QA_PASSED)" style="shape=component;align=left;verticalAlign=top;spacingTop=10;spacingLeft=32;spacingRight=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="672" y="155" width="245" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="&lt;b&gt;4. Release Agent&lt;/b&gt;&lt;br&gt;&lt;br&gt;• interrupt() [HITL]&lt;br&gt;  (approve / reject)&lt;br&gt;• create_release_package&lt;br&gt;  Pipeline([preprocess, model])&lt;br&gt;  → v1.0.0/pipeline.joblib&lt;br&gt;  → metadata.json" style="shape=component;align=left;verticalAlign=top;spacingTop=10;spacingLeft=32;spacingRight=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="984" y="155" width="248" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="HumanInTheLoopMiddleware &amp; interrupt()&lt;br&gt;Pause sur cleaning_partitions, train_models et create_release_package" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="48" y="465" width="560" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="9" value="PostgresSaver Checkpointer&lt;br&gt;Persiste l'état LangGraph par thread_id = run_id" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="700" y="465" width="532" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="10" value="Stockage artefacts (output/{run_id}/ + sync MinIO) : partitions, preprocessor.joblib, model_*.joblib, qa_results.json, release/v1.0.0/pipeline.joblib" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.3;fontSize=11;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="48" y="575" width="1184" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="11" value="DATA&lt;br&gt;READY" style="endArrow=block;endFill=1;html=1;rounded=0;strokeWidth=1.3;fontSize=11;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="4" target="5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="12" value="MODELS&lt;br&gt;EVALUATED" style="endArrow=block;endFill=1;html=1;rounded=0;strokeWidth=1.3;fontSize=11;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="5" target="6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="13" value="QA&lt;br&gt;PASSED" style="endArrow=block;endFill=1;html=1;rounded=0;strokeWidth=1.3;fontSize=11;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="6" target="7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="14" value="pause" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="4" target="8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="15" value="pause" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="5" target="8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="16" value="pause" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="7" target="8">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1108" y="425" />
+              <mxPoint x="480" y="425" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="17" value="sauvegarde&lt;br&gt;/ reprise" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="8" target="9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="18" value="" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="3" target="4">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="170" y="108" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="19" value="" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="9" target="10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

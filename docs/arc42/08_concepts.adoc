@@ -1,0 +1,52 @@
+[[section-concepts]]
+== Concepts Transversaux
+
+Ce chapitre documente les règles et concepts techniques appliqués à travers tous les modules du projet.
+
+=== Modèle de Données (Entité-Association)
+
+L'état applicatif et la reprise des exécutions HITL reposent sur PostgreSQL :
+
+image::8.1_er-diagram.png[align="center", width="800"]
+
+[cols="1,3" options="header"]
+.Tables relationnelles (`app/db/models.py` et `PostgresSaver`)
+|===
+| Table | Description
+| `users` | Comptes utilisateurs (`id`, `username` unique, `password_hash` au format `scrypt`, `created_at`).
+| `datasets` | Métadonnées des fichiers CSV téléversés par chaque utilisateur (`id` UUID, `user_id`, `filename`, `dataset_ref` `s3://...` ou local, `size_bytes`).
+| `pipeline_runs` | Conversations / exécutions de pipelines (`run_id` UUID, `user_id`, `dataset_id`, `title`, `objective`, `status`, `target`, `task_type`, références QA et Release, `error`, horodatages).
+| `run_approvals` | Journal d'audit immuable de chaque décision humaine (`stage`, `tool`, `decision`, `payload_json`, `created_at`) rattaché en cascade à `pipeline_runs`.
+| `checkpoints` (+ `checkpoint_blobs`, `checkpoint_writes`) | Tables gérées automatiquement par `langgraph-checkpoint-postgres` (`PostgresSaver`) stockant l'état sérialisé du graphe par `thread_id = run_id`.
+|===
+
+=== Persistance Hybride (PostgreSQL + MinIO / Disque Local)
+
+* *Base de données* : `app/db/session.py` normalise les URLs `postgresql://` en `postgresql+psycopg://` (pilote `psycopg` v3). En l'absence de `DATABASE_URL` PostgreSQL (tests locaux), SQLAlchemy bascule sur SQLite et `checkpoints.py` sur `InMemorySaver`.
+* *Stockage fichiers* : les outils ML écrivent leurs fichiers intermédiaires et finaux dans `output/<run_id>/`. Lorsque `STORAGE_BACKEND=minio`, `StorageService` synchronise automatiquement le répertoire vers `s3://mlops-artifacts/runs/<run_id>/` et retélécharge à la demande les fichiers absents localement lors d'un téléchargement d'artefact.
+
+=== Sécurité et Isolation
+
+* *Hachage des mots de passe* : `AuthService` utilise `hashlib.scrypt` avec un sel aléatoire de 16 octets et une comparaison à temps constant (`hmac.compare_digest`).
+* *Authentification sans état (Stateless)* : jetons JWT signés en HS256 (`JWT_SECRET_KEY`, expiration par défaut 24 h) vérifiés sur chaque route protégée par `get_current_user`.
+* *Confinement des chemins de fichiers* :
+  ** `run_output_dir(run_id)` rejette tout `run_id` contenant des caractères hors `[A-Za-z0-9_-]`.
+  ** `require_run_file(reference, run_id)` (`app/agents/training/artifacts.py`) vérifie que tout artefact lu appartient bien au dossier résolu du run courant (prévention du *path traversal*).
+  ** `DatasetService` limite les chemins locaux au dossier `inputs/` et vérifie la propriété `user_id` avant lecture ou suppression.
+* *Confidentialité vis-à-vis du LLM* : aucune ligne brute du CSV n'est jamais transmise à l'API Groq ; seuls le schéma (noms et types de colonnes) et des statistiques agrégées circulent dans les messages des agents.
+
+=== Interface Utilisateur et Expérience HITL
+
+* *Conversation = Pipeline* : la barre latérale liste les pipelines de l'utilisateur connecté, chacun affichant son statut en temps réel et son rail de 4 étapes (`Data -> Training -> QA -> Release`).
+* *Messages naturels* : `hitl_service.py` traduit chaque pause ou fin d'exécution en un texte clair (`assistant_message`) sans exposer de JSON technique par défaut.
+* *Éditeur visuel + JSON* : lors d'une pause Data ou Training, l'utilisateur peut modifier les règles d'imputation (`mean`/`max`/`min`), d'encodage (`one_hot`/`ordinal`) ou les modèles et hyperparamètres via des menus déroulants synchronisés avec les énumérations backend, tout en conservant une vue JSON optionnelle.
+* *Thème clair / sombre* : géré via `<meta name="color-scheme">` et la fonction CSS native `light-dark()` sans dépendre de classes JavaScript, avec script anti-FOUC au chargement.
+
+=== Stratégie de Tests
+
+La suite `server-multi-agents/tests/` (18 tests `pytest`) s'exécute intégralement hors-ligne en moins d'une seconde :
+
+* `conftest.py` isole automatiquement `STORAGE_BACKEND=local` pour éviter tout appel réseau vers MinIO.
+* `test_hitl_pipeline.py` simule le LLM avec `RoutingFakeLLM` et teste le cycle complet : démarrage, pause Data, édition du plan Training, rejet d'édition sur Release (`422`), approbation Release, téléchargement de `pipeline.joblib` et prédiction directe sur des données brutes comportant une valeur manquante et une catégorie texte.
+* `test_release_package.py` vérifie l'assemblage `ColumnTransformer + modèle`, le rejet des incohérences QA et le blocage avant `QA_PASSED`.
+* `test_api.py` et `test_storage_and_checkpoints.py` valident l'authentification, l'isolation multi-utilisateurs, le client S3 mocké et la sélection `PostgresSaver` / `InMemorySaver`.

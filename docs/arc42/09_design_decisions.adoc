@@ -1,0 +1,74 @@
+[[section-design-decisions]]
+== Décisions d'Architecture
+
+Cette section consigne les choix d'architecture structurants, les alternatives étudiées et les compromis retenus.
+
+=== ADR-01 : Artefact Release unique `sklearn.pipeline.Pipeline` (`pipeline.joblib`)
+
+.Problème
+
+Dans la première implémentation, le nettoyage appliquait des boucles manuelles `pandas` et exportait plusieurs fichiers séparés (`encoders.joblib`, `imputation_values.json`, `model.joblib`). En production, le consommateur devait réimplémenter la même logique de prétraitement avant d'appeler `.predict()`.
+
+.Alternatives considérées
+
+* Conserver des artefacts séparés et livrer un module Python personnalisé d'inférence.
+* Utiliser un `ColumnTransformer` standard de `scikit-learn` ajusté pendant l'étape Data (`preprocessor.joblib`) puis l'assembler en Release dans un unique `Pipeline([("preprocess", preprocessor), ("model", model)])`.
+
+.Décision
+
+Adoption du `Pipeline` pur `scikit-learn` (`release/v1.0.0/pipeline.joblib`). Le préprocesseur (`SimpleImputer` + `OneHotEncoder`/`OrdinalEncoder` avec `remainder="passthrough"`) et le modèle sélectionné par QA sont combinés *sans ré-entraînement*. L'inférence se réduit à `joblib.load("pipeline.joblib").predict(raw_df)`.
+
+=== ADR-02 : Initialisation du `PostgresSaver` dans le `lifespan` FastAPI
+
+.Problème
+
+Lors d'une initialisation paresseuse du checkpointer LangGraph à l'intérieur d'une requête HTTP, `PostgresSaver.setup()` exécute `CREATE INDEX CONCURRENTLY`, ce qui provoquait un interblocage (*deadlock*) avec la transaction SQLAlchemy déjà ouverte par la requête.
+
+.Décision
+
+`get_checkpointer()` (protégé par un `threading.Lock`) est appelé au démarrage de l'application dans le gestionnaire `@asynccontextmanager lifespan` de `app/api/main.py`, et fermé proprement à l'arrêt via `close_checkpointer()`.
+
+=== ADR-03 : Pause HITL native (`HumanInTheLoopMiddleware` + `interrupt()`)
+
+.Problème
+
+Le pipeline doit s'arrêter sur des étapes critiques (nettoyage, entraînement, release) pour recueillir une décision humaine pouvant survenir plusieurs minutes ou heures plus tard, y compris après un redémarrage du pod API.
+
+.Alternatives considérées
+
+* Découper manuellement le graphe en 4 endpoints indépendants sans orchestration d'état.
+* Utiliser les primitives natives LangChain/LangGraph (`HumanInTheLoopMiddleware` pour les outils appelés par le LLM, `interrupt()` pour la porte déterministe de Release) adossées à `PostgresSaver`.
+
+.Décision
+
+Utilisation des interruptions natives persistées par `PostgresSaver` (`thread_id = run_id`) exposées via un unique endpoint `POST /pipeline/runs/{run_id}/resume`. Cela garantit une reprise exacte de la conversation agentique, y compris le rejet avec feedback permettant au LLM de proposer un nouveau plan.
+
+=== ADR-04 : Architecture backend en couches (`repositories -> services -> api`)
+
+.Problème
+
+La concentration initiale de la logique SQL, HITL et des routes FastAPI dans `app/api/main.py` compliquait la maintenance et les tests unitaires.
+
+.Décision
+
+Séparation en quatre couches (`db`, `repositories`, `services`, `api`) avec un routeur dédié par domaine (`auth.py`, `datasets.py`, `runs.py`) et un module `hitl_service.py` dédié au formatage en langage naturel.
+
+=== ADR-05 : Image MinIO Chainguard et stockage hybride
+
+.Problème
+
+L'image Docker Hub historique `minio/minio:latest` a été retirée/restreinte, provoquant des erreurs `pull access denied`.
+
+.Décision
+
+Migration vers `cgr.dev/chainguard/minio:latest` dans `compose.yaml`, `docker-compose.dev.yml` et `server-multi-agents/deploy/k8s/minio.yaml` (avec `fsGroup: 65532` sur Kubernetes). `StorageService` conserve un mode `local` transparent pour les tests hors-ligne.
+
+=== ADR-06 : Proxy Vite `/api` pour le frontend React
+
+.Problème
+
+Hardcoder l'URL du backend (`http://localhost:8000`) dans le bundle frontend crée des écarts entre l'exécution locale, Docker Compose et Kubernetes.
+
+.Décision
+
+Le client API (`front-multi-agents/src/lib/api.ts`) cible `/api` par défaut (surchargeable via `VITE_API_URL`), et `vite.config.ts` proxifie `/api/*` vers `VITE_PROXY_TARGET` (`http://backend:8000` dans Docker Compose Dev, `http://127.0.0.1:8000` en local).

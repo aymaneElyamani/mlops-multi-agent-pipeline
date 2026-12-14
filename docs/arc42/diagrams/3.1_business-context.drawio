@@ -1,0 +1,40 @@
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="ctx-biz" name="Contexte Métier">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1120" pageHeight="640" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="cmp Contexte Métier" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=210;height=28;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontFamily=Helvetica;fontSize=12;fontStyle=1;align=left;spacingLeft=10;sketch=1;curveFitting=1;jiggle=1;" vertex="1" parent="1">
+          <mxGeometry x="16" y="16" width="1088" height="608" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="Data Scientist /&lt;br&gt;Utilisateur ML" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="75" y="265" width="44" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="&lt;b&gt;mlops-multi-agent-pipeline&lt;/b&gt;&lt;br&gt;&lt;br&gt;+ front-multi-agents (React SPA)&lt;br&gt;+ server-multi-agents (FastAPI + LangGraph)&lt;br&gt;+ agents (Data, Training, QA, Release)" style="shape=folder;fontStyle=1;spacingTop=32;tabWidth=210;tabHeight=26;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeWidth=1.5;verticalAlign=top;align=left;spacingLeft=14;fontSize=12;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="365" y="220" width="345" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="Fournisseur LLM&lt;br&gt;(Groq API)" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="415" y="65" width="245" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="Stockage Objet&lt;br&gt;(MinIO / S3)" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="865" y="270" width="210" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="Base de données&lt;br&gt;(PostgreSQL)" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="415" y="500" width="245" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="Upload CSV, objectif,&lt;br&gt;validations HITL&lt;br&gt;«flow»" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="3" target="4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="9" value="Raisonnement &amp; choix&lt;br&gt;des plans ML&lt;br&gt;«flow»" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="4" target="5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="10" value="Datasets CSV &amp;&lt;br&gt;artefacts release&lt;br&gt;«flow»" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="4" target="6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="11" value="Comptes, runs,&lt;br&gt;audit &amp; checkpoints&lt;br&gt;«flow»" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="4" target="7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

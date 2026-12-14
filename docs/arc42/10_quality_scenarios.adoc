@@ -1,0 +1,19 @@
+[[section-quality-scenarios]]
+== Scénarios de Qualité
+
+=== Arbre de Qualité
+
+image::10_quality_tree.png[align="center", width="780"]
+
+=== Scénarios d'Évaluation
+
+[cols="1,2,2" options="header"]
+.Scénarios mesurables de qualité
+|===
+| Attribut | Scénario | Critère de vérification
+| *Fiabilité ML* (Zéro data leakage) | Un dataset contenant des valeurs manquantes et des variables catégorielles est soumis au Data Agent. | `split_dataset` crée `train`/`validation`/`test` avant toute transformation ; `ColumnTransformer.fit` est appelé uniquement sur `df_train` ; `evaluate_selected_model_on_test` refuse toute seconde exécution si `qa_results.json` existe déjà (`FileExistsError`).
+| *Contrôle Humain* (HITL) | Un utilisateur lance un pipeline, puis le pod API redémarre avant que l'utilisateur clique sur *Approuver*. | L'état étant stocké dans PostgreSQL (`PostgresSaver`), l'appel `POST /pipeline/runs/{run_id}/resume` après redémarrage recharge le checkpoint et reprend exactement au point d'interruption.
+| *Déployabilité* (`pipeline.joblib`) | Un utilisateur télécharge `pipeline.joblib` à l'issue d'un run `RELEASE_READY` et le charge dans un script Python externe. | `joblib.load("pipeline.joblib").predict(raw_df)` produit une prédiction valide sur des données brutes (incluant `None` et catégories texte) et correspond aux prédictions vérifiées en phase Release (`prediction_matches_source: true`).
+| *Sécurité & Isolation* | L'utilisateur B tente de lire, reprendre ou supprimer un run ou un dataset appartenant à l'utilisateur A. | Les dépôts filtrent systématiquement sur `user_id` et renvoient `404 Not Found` sans divulguer l'existence de la ressource.
+| *Testabilité hors-ligne* | Un développeur exécute la suite de tests sans connexion Internet ni serveur MinIO/Groq actif. | `uv run python -m pytest` exécute les 18 tests en moins de 2 secondes avec 100 % de réussite.
+|===

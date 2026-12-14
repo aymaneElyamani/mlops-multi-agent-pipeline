@@ -1,0 +1,31 @@
+[[section-runtime-view]]
+== Vue d'Exécution (Runtime)
+
+Cette section illustre les deux scénarios dynamiques clés du système : le démarrage d'un pipeline avec boucle de validation humaine (HITL) et la phase finale de packaging Release suivie du téléchargement des artefacts.
+
+=== Scénario 1 : Démarrage d'un pipeline et validation humaine (HITL)
+
+image::6.1_hitl-pipeline-execution.png[align="center", width="800"]
+
+.Déroulement détaillé
+
+. L'utilisateur téléverse un fichier CSV dans l'interface React (`POST /datasets/upload`) puis soumet son objectif prédictif (`POST /pipeline/runs`).
+. `PipelineService` résout le dataset (téléchargement local depuis MinIO si `s3://...`), enregistre la ligne `pipeline_runs` en base PostgreSQL et invoque le graphe LangGraph avec `config={"configurable": {"thread_id": run_id}}`.
+. Le *Data Agent* exécute automatiquement `load_dataset`, `split_dataset` et `analyze_dataset`, puis appelle `cleaning_partitions` avec son plan proposé.
+. Le middleware `HumanInTheLoopMiddleware` intercepte l'appel avant exécution, sérialise l'état dans PostgreSQL via `PostgresSaver` et renvoie un payload `__interrupt__`.
+. `hitl_service.to_pipeline_response()` construit une réponse HTTP `201` au statut `WAITING_APPROVAL`, contenant un `assistant_message` rédigé en langage naturel et la structure `pending_approval` (plan proposé + résumé statistique).
+. Dans l'interface React, l'utilisateur consulte le plan et clique sur *Approuver*, *Modifier le plan* (éditeur visuel ou JSON) ou *Rejeter avec feedback*, ce qui appelle `POST /pipeline/runs/{run_id}/resume`.
+. `PipelineService` journalise la décision dans `run_approvals`, reprend le graphe depuis le checkpoint via `Command(resume=...)` et poursuit automatiquement vers le *Training Agent* (qui marquera une seconde pause HITL avant `train_models`).
+
+=== Scénario 2 : Packaging Release et téléchargement des artefacts
+
+image::6.2_release-packaging-download.png[align="center", width="800"]
+
+.Déroulement détaillé
+
+. Une fois le *QA Agent* terminé (`QA_PASSED`), le *Release Agent* met le pipeline en pause via `interrupt()` et présente le modèle retenu, son score de validation et ses métriques sur le jeu de test.
+. Lorsque l'utilisateur approuve la release (`POST /pipeline/runs/{run_id}/resume` avec `{"decision": "approve"}`), `create_release_package` vérifie la cohérence entre l'état du pipeline, `qa_results.json` et `cleaned_partitions.json`.
+. L'outil charge le `preprocessor.joblib` déjà ajusté et le modèle gagnant `model_*.joblib`, les encapsule dans `sklearn.pipeline.Pipeline([("preprocess", preprocessor), ("model", model)])` sans aucun ré-entraînement, puis vérifie que les prédictions du pipeline rechargé correspondent exactement à celles du modèle source.
+. Le package est écrit dans `output/<run_id>/release/v1.0.0/` (`pipeline.joblib` et `metadata.json`), puis synchronisé dans MinIO (`s3://mlops-artifacts/runs/<run_id>/...`).
+. L'API retourne `status: "RELEASE_READY"` accompagné du tableau `artifacts` (liens prêts à l'emploi pour `pipeline.joblib`, `metadata.json` et `qa_results.json`).
+. Au clic sur *Download*, le frontend récupère le fichier binaire en transmettant le jeton JWT sur `GET /pipeline/runs/{run_id}/artifacts/{artifact_name}`.

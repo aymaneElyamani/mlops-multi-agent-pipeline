@@ -1,0 +1,13 @@
+:homepage: https://arc42.org
+:keywords: architecture-logicielle, documentation, modele, arc42, mlops
+
+:numbered!:
+== À propos de ce modèle
+
+[cols="1,4" options=""]
+|===
+| image:arc42-logo.png[arc42, link={arc42-url}]
+| (C) Ce document s'appuie sur le modèle d'architecture {arc42-url}[arc42^], disponible librement sous licence Creative Commons ShareAlike 4.0.
+
+[small]#La structure arc42 a été créée par le Dr. Peter Hruschka et le Dr. Gernot Starke. Ce format est inspiré de l'exemple de référence `biking2` de Michael Simons et adapté au projet *mlops-multi-agent-pipeline*.#
+|===

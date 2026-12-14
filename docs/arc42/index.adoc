@@ -1,0 +1,96 @@
+// Fichier principal de la documentation d'architecture arc42
+// =========================================================
+
+include::config.adoc[]
+
+= Pipeline MLOps Multi-Agents, Architecture et API
+Équipe MLOps Multi-Agents;
+:lang: fr
+:toc-title: Table des matières
+:doctype: book
+:icons: font
+:source-highlighter: highlightjs
+:toc: left
+:toclevels: 3
+:sectlinks:
+:appendix-caption: Annexe
+:table-caption: Tableau
+:figure-caption: Figure
+
+ifdef::basebackend-html[]
+++++
+<style>
+.arc42help {font-size:small; width: 14px; height: 16px; overflow: hidden; position: absolute; right: 0px; padding: 2px 0px 3px 2px;}
+.arc42help::before {content: "?";}
+.arc42help:hover {width:auto; height: auto; z-index: 100; padding: 10px;}
+.arc42help:hover::before {content: "";}
+@media print {
+	.arc42help {display:none;}
+}
+</style>
+++++
+endif::basebackend-html[]
+
+== Avertissement
+
+Cette documentation décrit l'architecture logicielle et l'API REST du projet *mlops-multi-agent-pipeline* selon le modèle standard *arc42*. Tous les diagrammes sont maintenus au format éditable Draw.io (`docs/arc42/diagrams/*.drawio`) et exportés en PNG dans `docs/arc42/img/`.
+
+// Numérotation des sections à partir d'ici
+:numbered:
+
+<<<<
+// 1. Introduction et Objectifs
+include::01_introduction_and_goals.adoc[]
+
+<<<<
+// 2. Contraintes d'Architecture
+include::02_architecture_constraints.adoc[]
+
+<<<<
+// 3. Périmètre et Contexte du Système
+include::03_system_scope_and_context.adoc[]
+
+<<<<
+// 4. Stratégie de Solution
+include::04_solution_strategy.adoc[]
+
+<<<<
+// 5. Vue des Blocs de Construction
+include::05_building_block_view.adoc[]
+
+<<<<
+// 6. Vue d'Exécution (Runtime)
+include::06_runtime_view.adoc[]
+
+<<<<
+// 7. Vue de Déploiement
+include::07_deployment_view.adoc[]
+
+<<<<
+// 8. Concepts Transversaux
+include::08_concepts.adoc[]
+
+<<<<
+// 9. Décisions d'Architecture
+include::09_design_decisions.adoc[]
+
+<<<<
+// 10. Scénarios de Qualité
+include::10_quality_scenarios.adoc[]
+
+<<<<
+// 11. Risques Techniques et Dette Technique
+include::11_technical_risks.adoc[]
+
+<<<<
+// 12. Glossaire
+include::12_glossary.adoc[]
+
+include::about-arc42.adoc[]
+
+// Annexes
+// =====================================
+
+<<<<
+// Annexe A : Référence de l'API REST
+include::appendix-api.adoc[]

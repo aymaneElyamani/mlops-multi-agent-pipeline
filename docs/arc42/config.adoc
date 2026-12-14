@@ -1,0 +1,8 @@
+// Activer la table des matières
+:toc:
+
+// Emplacement des images exportées depuis Draw.io
+:imagesdir: ./img
+
+:arc42-url: https://arc42.org
+:aim42-url: https://aim42.org

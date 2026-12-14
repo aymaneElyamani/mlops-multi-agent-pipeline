@@ -1,0 +1,125 @@
+:numbered!:
+
+[appendix]
+[[api]]
+== Référence de l'API REST
+
+L'API est servie par FastAPI sur le port `8000` (documentation interactive Swagger disponible sur `/docs`) et proxifiée sous `/api/*` par le serveur Vite en développement. Toutes les routes hors `/health`, `/auth/register` et `/auth/login` exigent l'en-tête `Authorization: Bearer <access_token>`.
+
+[[api-health]]
+=== Santé du service
+
+[cols="1,1,3" options="header"]
+|===
+| Méthode | Chemin | Description
+| `GET` | `/health` | Vérifie la disponibilité du serveur (`200 OK`, `{"status": "ok"}`).
+|===
+
+[[api-auth]]
+=== Authentification (`/auth`)
+
+[cols="1,1,3" options="header"]
+|===
+| Méthode | Chemin | Description
+| `POST` | `/auth/register` | Crée un compte (`username` >= 3 car., `password` >= 6 car.) et retourne un jeton JWT (`201 Created`). Renvoie `409 Conflict` si le nom existe déjà.
+| `POST` | `/auth/login` | Vérifie les identifiants et retourne `{access_token, token_type, user}` (`200 OK`).
+| `GET` | `/auth/me` | Retourne le profil de l'utilisateur authentifié (`{id, username, created_at}`).
+|===
+
+.Exemple d'inscription / connexion
+[source,bash]
+----
+curl -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "alice", "password": "password123"}'
+----
+
+[[api-datasets]]
+=== Datasets CSV (`/datasets`)
+
+[cols="1,1,3" options="header"]
+|===
+| Méthode | Chemin | Description
+| `POST` | `/datasets/upload` | Reçoit un fichier CSV (`multipart/form-data`, champ `file`), le stocke dans MinIO (ou localement) et retourne `{id, filename, dataset_ref, size_bytes, created_at}` (`201 Created`).
+| `GET` | `/datasets` | Liste les datasets appartenant à l'utilisateur connecté, triés du plus récent au plus ancien.
+| `DELETE` | `/datasets/{dataset_id}` | Supprime le dataset en base et dans MinIO (`204 No Content`).
+|===
+
+[[api-runs]]
+=== Conversations et Pipelines HITL (`/pipeline/runs`)
+
+[cols="1,1,3" options="header"]
+|===
+| Méthode | Chemin | Description
+| `POST` | `/pipeline/runs` | Démarre un nouveau pipeline à partir de `dataset_id` (ou `dataset_ref`), `objective` et un `title` optionnel (`201 Created`). S'arrête généralement en `WAITING_APPROVAL` à la porte Data.
+| `GET` | `/pipeline/runs` | Liste l'historique des conversations/pipelines de l'utilisateur courant (`PipelineRunSummary[]`).
+| `GET` | `/pipeline/runs/{run_id}` | Retourne l'état complet d'un run (`assistant_message`, `pending_approval`, `approvals`, `artifacts`, statut).
+| `POST` | `/pipeline/runs/{run_id}/resume` | Soumet une décision humaine (`approve`, `edit` avec `plan`, ou `reject` avec `feedback`) et reprend l'exécution LangGraph (`200 OK`, ou `409 Conflict` si aucune pause n'est en attente, `422` si la décision est invalide).
+| `DELETE` | `/pipeline/runs/{run_id}` | Supprime le run, ses approbations et ses fichiers (`204 No Content`).
+| `GET` | `/pipeline/runs/{run_id}/artifacts/{artifact_name}` | Télécharge un artefact du run (ex. `release/v1.0.0/pipeline.joblib`, `release/v1.0.0/metadata.json`, `qa_results.json`) avec repli automatique depuis MinIO.
+|===
+
+.Exemple de démarrage d'un pipeline
+[source,bash]
+----
+curl -X POST http://localhost:8000/pipeline/runs \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "dataset_id": "<uuid-dataset>",
+    "objective": "Predict median_house_value using all housing features.",
+    "title": "California Housing v1"
+  }'
+----
+
+.Exemple de reprise HITL (approbation ou édition)
+[source,bash]
+----
+# Approuver l'étape en attente
+curl -X POST http://localhost:8000/pipeline/runs/$RUN_ID/resume \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"decision": "approve"}'
+
+# Modifier le plan d'entraînement avant exécution
+curl -X POST http://localhost:8000/pipeline/runs/$RUN_ID/resume \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "decision": "edit",
+    "plan": {
+      "selectedModels": [
+        {"model_id": "rf_1", "algorithm": "random_forest_regressor", "hyperparameters": {"max_depth": 8, "random_state": 42}}
+      ]
+    }
+  }'
+----
+
+.Structure d'une réponse `RELEASE_READY` (extrait)
+[source,json]
+----
+{
+  "run_id": "e30e8c71-8b0e-42ee-aba6-639458713853",
+  "status": "RELEASE_READY",
+  "target": "median_house_value",
+  "task_type": "regression",
+  "assistant_message": "Your release package is ready and verified...",
+  "artifacts": [
+    {
+      "name": "pipeline.joblib",
+      "label": "Complete scikit-learn Pipeline (preprocessing + model)",
+      "download_url": "/pipeline/runs/e30e8c71-8b0e-42ee-aba6-639458713853/artifacts/release/v1.0.0/pipeline.joblib"
+    },
+    {
+      "name": "metadata.json",
+      "label": "Release metadata & verification report",
+      "download_url": "/pipeline/runs/e30e8c71-8b0e-42ee-aba6-639458713853/artifacts/release/v1.0.0/metadata.json"
+    },
+    {
+      "name": "qa_results.json",
+      "label": "QA validation & test metrics report",
+      "download_url": "/pipeline/runs/e30e8c71-8b0e-42ee-aba6-639458713853/artifacts/qa_results.json"
+    }
+  ]
+}
+----
