@@ -5,10 +5,16 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException
+from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 from sqlalchemy.orm import Session
 
-from app.api.schemas import ApprovalRequest, PipelineRunRequest, PipelineRunResponse
+from app.api.schemas import (
+    ApprovalRequest,
+    PipelineMessageRequest,
+    PipelineRunRequest,
+    PipelineRunResponse,
+)
 from app.config import run_output_dir
 from app.db.models import PipelineRun, User
 from app.repositories.pipeline_repository import PipelineRepository
@@ -150,6 +156,67 @@ class PipelineService:
         )
 
         result = resume_pipeline(run_id, command)
+        messages = _read_messages_if_interrupted(run_id, result)
+        response = to_pipeline_response(run, values=result, messages=messages)
+        self._sync_run_record(run, response)
+        self._storage.sync_run_directory(run_id, run_output_dir(run_id))
+        return response
+
+    def reply_to_run(
+        self,
+        user: User,
+        run_id: str,
+        request: PipelineMessageRequest,
+    ) -> PipelineRunResponse:
+        # Send a follow-up user message (and optional new CSV dataset) into the conversation.
+        run = self._require_user_run(user, run_id)
+        if run.status == "RELEASE_READY":
+            raise HTTPException(
+                status_code=409,
+                detail="This pipeline is already released and closed.",
+            )
+
+        snapshot = get_pipeline_snapshot(run_id)
+        interrupts = getattr(snapshot, "interrupts", None)
+        if interrupts:
+            # If the pipeline is paused for human approval, treat chat text as revision feedback.
+            return self.resume_run(
+                user,
+                run_id,
+                ApprovalRequest(decision="reject", feedback=request.message),
+            )
+
+        # Resolve either the newly attached dataset or the existing dataset for this run.
+        if request.dataset_id:
+            dataset_path, dataset_ref, dataset_id = self._datasets.resolve_for_run(
+                user, dataset_id=request.dataset_id
+            )
+            self._runs.update_inputs(run, dataset_id=dataset_id, dataset_ref=dataset_ref)
+            reply_text = (
+                f"{request.message}\n\n"
+                f"Updated dataset reference: {dataset_path}. "
+                "Please call load_dataset again to inspect the new dataset."
+            )
+        else:
+            dataset_path, _, _ = self._datasets.resolve_for_run(
+                user, dataset_id=run.dataset_id, dataset_ref=run.dataset_ref
+            )
+            reply_text = request.message
+
+        existing_messages = collect_snapshot_messages(snapshot)
+        updated_messages = [*existing_messages, HumanMessage(content=reply_text)]
+        updated_objective = f"{run.objective}\nUser clarification: {request.message}"
+        self._runs.update_inputs(run, objective=updated_objective)
+
+        result = execute_pipeline(
+            {
+                "run_id": run_id,
+                "dataset_ref": str(dataset_path),
+                "objective": updated_objective,
+                "status": "STARTING",
+                "messages": updated_messages,
+            }
+        )
         messages = _read_messages_if_interrupted(run_id, result)
         response = to_pipeline_response(run, values=result, messages=messages)
         self._sync_run_record(run, response)

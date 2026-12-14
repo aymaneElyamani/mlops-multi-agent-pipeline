@@ -96,6 +96,24 @@ class ApprovalRequest(BaseModel):
         return self
 
 
+class PipelineMessageRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    dataset_id: str | None = None
+
+    @field_validator("message")
+    @classmethod
+    def reject_blank_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Message must not be blank")
+        return value
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class ApprovalHistoryItem(BaseModel):
     id: int
     stage: str
@@ -131,6 +149,7 @@ class PipelineRunResponse(BaseModel):
     objective: str | None = None
     status: str
     assistant_message: str | None = None
+    messages: list[ChatMessage] = Field(default_factory=list)
     target: str | None = None
     task_type: str | None = None
     pending_approval: PendingApproval | None = None

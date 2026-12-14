@@ -51,6 +51,9 @@ data_agent = create_agent(
 
 
 def _prepare_messages(state: DataAgentState) -> dict[str, object]:
+    # Only add the opening prompt on the first turn; keep existing chat history on replies.
+    if state.get("messages"):
+        return {}
     return {
         "messages": [
             {

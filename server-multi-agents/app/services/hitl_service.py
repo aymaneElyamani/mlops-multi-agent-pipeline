@@ -15,6 +15,7 @@ from app.api.schemas import (
     ApprovalHistoryItem,
     ApprovalRequest,
     ArtifactDownload,
+    ChatMessage,
     PendingApproval,
     PipelineRunResponse,
 )
@@ -70,6 +71,43 @@ def extract_last_assistant_text(messages: list[Any] | None) -> str | None:
         if isinstance(content, str) and content.strip():
             return content.strip()
     return None
+
+
+def _clean_user_prompt(text: str, fallback_objective: str | None) -> str:
+    # Hide internal prompt scaffolding ("Objective: ...\nDataset reference: ...") in chat bubbles.
+    if text.startswith("Objective: ") and "\nDataset reference:" in text:
+        return (fallback_objective or text.split("\nDataset reference:", 1)[0][11:]).strip()
+    return text.strip()
+
+
+def extract_chat_messages(
+    messages: list[Any] | None,
+    fallback_objective: str | None = None,
+) -> list[ChatMessage]:
+    # Build a clean user/assistant chat history without raw tool calls or system prompts.
+    chat: list[ChatMessage] = []
+    if not messages:
+        return chat
+
+    for message in messages:
+        msg_type = getattr(message, "type", None)
+        if msg_type not in {"human", "ai"}:
+            continue
+        content = getattr(message, "content", None)
+        if not isinstance(content, str) or not content.strip():
+            continue
+        # Skip internal handoff prompts created automatically for Training/QA agents.
+        if msg_type == "human" and content.startswith("Run ID: "):
+            continue
+        role = "user" if msg_type == "human" else "assistant"
+        cleaned = (
+            _clean_user_prompt(content, fallback_objective)
+            if role == "user"
+            else content.strip()
+        )
+        if cleaned and (not chat or chat[-1].role != role or chat[-1].content != cleaned):
+            chat.append(ChatMessage(role=role, content=cleaned))
+    return chat
 
 
 def collect_snapshot_messages(snapshot: Any) -> list[Any]:
@@ -300,15 +338,21 @@ def to_pipeline_response(
         for item in run.approvals
     ]
 
+    chat_messages = extract_chat_messages(all_messages, fallback_objective=run.objective)
+
     if active_interrupts:
         pending = build_pending_approval(active_interrupts, all_messages)
+        approval_text = format_approval_message(pending)
+        if not chat_messages or chat_messages[-1].content != approval_text:
+            chat_messages.append(ChatMessage(role="assistant", content=approval_text))
         return PipelineRunResponse(
             run_id=run.run_id,
             title=run.title,
             dataset_ref=run.dataset_ref,
             objective=run.objective,
             status="WAITING_APPROVAL",
-            assistant_message=format_approval_message(pending),
+            assistant_message=approval_text,
+            messages=chat_messages,
             target=pending.target or state.get("target") or run.target,
             task_type=pending.task_type or state.get("task_type") or run.task_type,
             pending_approval=pending,
@@ -320,10 +364,18 @@ def to_pipeline_response(
     status = str(state.get("status", run.status))
     release_status = state.get("release_status", run.release_status)
     error = state.get("release_error", run.error)
-    if status not in {"RELEASE_READY", "WAITING_APPROVAL"} and not error:
-        error = extract_last_assistant_text(all_messages) or (
-            f"Pipeline ended before release completed (status: {status})"
-        )
+    last_ai = extract_last_assistant_text(all_messages)
+
+    # If the agent stopped cleanly during STARTING with an AI reply, it needs user clarification.
+    if status == "STARTING" and last_ai and not error:
+        status = "NEEDS_INPUT"
+
+    if status not in {"RELEASE_READY", "WAITING_APPROVAL", "NEEDS_INPUT"} and not error:
+        error = last_ai or f"Pipeline ended before release completed (status: {status})"
+
+    completion_text = format_completion_message(status, run, state, all_messages, error)
+    if completion_text and (not chat_messages or chat_messages[-1].content != completion_text):
+        chat_messages.append(ChatMessage(role="assistant", content=completion_text))
 
     return PipelineRunResponse(
         run_id=run.run_id,
@@ -331,7 +383,8 @@ def to_pipeline_response(
         dataset_ref=run.dataset_ref,
         objective=run.objective,
         status=status,
-        assistant_message=format_completion_message(status, run, state, all_messages, error),
+        assistant_message=completion_text,
+        messages=chat_messages,
         target=state.get("target", run.target),
         task_type=state.get("task_type", run.task_type),
         approvals=approvals,

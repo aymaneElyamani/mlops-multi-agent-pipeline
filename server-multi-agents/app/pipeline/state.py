@@ -8,6 +8,7 @@ from app.agents.agents_config import MLTypeProblem
 
 RunStatus = Literal[
     "STARTING",
+    "NEEDS_INPUT",
     "PENDING",
     "WAITING_APPROVAL",
     "DATA_READY",

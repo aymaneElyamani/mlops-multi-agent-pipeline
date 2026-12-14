@@ -86,6 +86,26 @@ class PipelineRepository:
         self._db.refresh(run)
         return run
 
+    def update_inputs(
+        self,
+        run: PipelineRun,
+        *,
+        objective: str | None = None,
+        dataset_id: str | None = None,
+        dataset_ref: str | None = None,
+    ) -> PipelineRun:
+        # Update objective or attached dataset when the user clarifies in chat.
+        if objective is not None:
+            run.objective = objective
+        if dataset_id is not None:
+            run.dataset_id = dataset_id
+        if dataset_ref is not None:
+            run.dataset_ref = dataset_ref
+        run.error = None
+        self._db.commit()
+        self._db.refresh(run)
+        return run
+
     def add_approval(
         self,
         *,

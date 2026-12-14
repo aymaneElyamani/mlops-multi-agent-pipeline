@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_current_user
 from app.api.schemas import (
     ApprovalRequest,
+    PipelineMessageRequest,
     PipelineRunRequest,
     PipelineRunResponse,
     PipelineRunSummary,
@@ -53,6 +54,16 @@ def resume_pipeline_run(
     db: Session = Depends(get_db),
 ) -> PipelineRunResponse:
     return PipelineService(db).resume_run(current_user, run_id, request)
+
+
+@router.post("/{run_id}/messages", response_model=PipelineRunResponse)
+def reply_to_pipeline_run(
+    run_id: str,
+    request: PipelineMessageRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PipelineRunResponse:
+    return PipelineService(db).reply_to_run(current_user, run_id, request)
 
 
 @router.delete("/{run_id}", status_code=204)

@@ -423,3 +423,44 @@ def test_api_returns_404_for_unknown_run_and_422_for_edit_without_plan(
         ).status_code
         == 422
     )
+
+
+def test_clarification_question_allows_user_chat_reply_to_continue(
+    hitl_test_env, monkeypatch,
+):
+    responses = [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "load_dataset", "args": {}, "id": "c1", "type": "tool_call"}
+            ],
+        ),
+        AIMessage(content="Which column should I predict as the target?"),
+    ] + _data_responses()[1:]
+
+    _install_full_hitl_graph(monkeypatch, responses)
+    client = TestClient(main.app)
+    headers = _register_headers(client, "alice")
+
+    first = client.post(
+        "/pipeline/runs",
+        headers=headers,
+        json={"dataset_ref": "inputs/houses.csv", "objective": "Classify churn"},
+    )
+    assert first.status_code == 201
+    d1 = first.json()
+    assert d1["status"] == "NEEDS_INPUT"
+    assert d1["error"] is None
+    assert "Which column" in d1["assistant_message"]
+    assert len(d1["messages"]) >= 2
+
+    replied = client.post(
+        f"/pipeline/runs/{d1['run_id']}/messages",
+        headers=headers,
+        json={"message": "Predict price as a regression target instead."},
+    )
+    assert replied.status_code == 200
+    d2 = replied.json()
+    assert d2["status"] == "WAITING_APPROVAL"
+    assert d2["pending_approval"]["stage"] == "data"
+    assert any(m["role"] == "user" and "Predict price" in m["content"] for m in d2["messages"])
