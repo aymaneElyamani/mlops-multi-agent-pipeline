@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, Layers, Moon, Sun } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Moon, Sun } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import type { AuthTokenResponse } from "../types/api";
 import type { ResolvedTheme } from "../lib/theme";
@@ -39,12 +39,17 @@ export function AuthView({ theme, onToggleTheme, onAuthenticated }: AuthViewProp
     <div className="flex min-h-full flex-col bg-canvas">
       <header className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-ink">
-            <Layers className="h-4 w-4" aria-hidden="true" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent font-display text-sm font-bold text-white">
+            M
           </div>
-          <span className="font-display text-sm font-semibold tracking-tight text-ink">
-            MLOps Studio
-          </span>
+          <div>
+            <div className="font-display text-sm font-bold leading-none text-ink">
+              FlowForge
+            </div>
+            <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+              ML Platform
+            </div>
+          </div>
         </div>
         <button
           type="button"

@@ -31,6 +31,25 @@ export function formatTimestamp(iso: string | null | undefined): string {
   });
 }
 
+export function formatShortDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const now = new Date();
+  const isToday =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (isToday) return `Today, ${time}`;
+  const day = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return `${day}, ${time}`;
+}
+
+export function formatPipelineCode(runId: string): string {
+  return `PL-${runId.slice(0, 4).toUpperCase()}`;
+}
+
 export function formatMetricValue(value: unknown): string {
   if (value === null || value === undefined) return "N/A";
   if (typeof value === "number") {
@@ -66,6 +85,7 @@ export const STATUS_META: Record<
   { label: string; tone: "neutral" | "accent" | "warning" | "success" | "danger" }
 > = {
   STARTING: { label: "Running", tone: "accent" },
+  NEEDS_INPUT: { label: "Needs Reply", tone: "warning" },
   WAITING_APPROVAL: { label: "Awaiting Review", tone: "warning" },
   DATA_READY: { label: "Data Ready", tone: "accent" },
   MODELS_TRAINED: { label: "Trained", tone: "accent" },

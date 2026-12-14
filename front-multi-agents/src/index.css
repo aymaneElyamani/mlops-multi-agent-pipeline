@@ -11,25 +11,33 @@
     color-scheme: light;
   }
 
-  --color-canvas: light-dark(#f7f8fa, #0d1117);
-  --color-surface: light-dark(#ffffff, #151b23);
-  --color-subtle: light-dark(#eff2f6, #1c232d);
-  --color-hover: light-dark(#e7ebf1, #232c38);
-  --color-line: light-dark(#e2e7ef, #2a3340);
-  --color-line-strong: light-dark(#cbd4e1, #3a4657);
-  --color-ink: light-dark(#111827, #f0f4f8);
-  --color-ink-secondary: light-dark(#3b4454, #c5d0de);
-  --color-muted: light-dark(#647084, #8b98ab);
-  --color-accent: light-dark(#1d4ed8, #60a5fa);
-  --color-accent-hover: light-dark(#1e40af, #93c5fd);
+  --color-canvas: light-dark(#f5f7fb, #0b111d);
+  --color-surface: light-dark(#ffffff, #131b2b);
+  --color-subtle: light-dark(#f1f5f9, #1b2538);
+  --color-hover: light-dark(#e9eef6, #223049);
+  --color-line: light-dark(#e4e9f2, #25324a);
+  --color-line-strong: light-dark(#cbd5e1, #384966);
+  --color-ink: light-dark(#0f172a, #f1f5f9);
+  --color-ink-secondary: light-dark(#334155, #cbd5e1);
+  --color-muted: light-dark(#64748b, #8ea0b8);
+  --color-accent: light-dark(#2563eb, #3b82f6);
+  --color-accent-hover: light-dark(#1d4ed8, #2563eb);
   --color-accent-soft: light-dark(#eff6ff, #172554);
-  --color-accent-ink: light-dark(#ffffff, #0b1220);
-  --color-success: light-dark(#047857, #34d399);
+  --color-accent-ink: #ffffff;
+  --color-success: light-dark(#059669, #34d399);
   --color-success-soft: light-dark(#ecfdf5, #064e3b);
-  --color-warning: light-dark(#b45309, #fbbf24);
+  --color-warning: light-dark(#d97706, #fbbf24);
   --color-warning-soft: light-dark(#fffbeb, #451a03);
-  --color-danger: light-dark(#be123c, #fb7185);
-  --color-danger-soft: light-dark(#fff1f2, #4c0519);
+  --color-danger: light-dark(#dc2626, #fb7185);
+  --color-danger-soft: light-dark(#fef2f2, #4c0519);
+
+  /* Signature dark navy sidebar rail (consistent across light & dark themes). */
+  --color-rail: #0b1220;
+  --color-rail-surface: #131d31;
+  --color-rail-hover: #19263e;
+  --color-rail-border: #1e2d47;
+  --color-rail-ink: #f8fafc;
+  --color-rail-muted: #8a9bb8;
 }
 
 @theme inline {
@@ -56,6 +64,13 @@
   --color-warning-soft: var(--color-warning-soft);
   --color-danger: var(--color-danger);
   --color-danger-soft: var(--color-danger-soft);
+
+  --color-rail: var(--color-rail);
+  --color-rail-surface: var(--color-rail-surface);
+  --color-rail-hover: var(--color-rail-hover);
+  --color-rail-border: var(--color-rail-border);
+  --color-rail-ink: var(--color-rail-ink);
+  --color-rail-muted: var(--color-rail-muted);
 }
 
 @layer base {

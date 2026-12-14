@@ -55,7 +55,7 @@ export function ApprovalCard({ pending, busy, onDecision }: ApprovalCardProps) {
     <section className="rounded-2xl border border-warning/40 bg-surface p-5 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warning-soft text-warning">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-transparent text-ink-secondary">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
