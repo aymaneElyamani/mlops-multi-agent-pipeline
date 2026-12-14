@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Menu } from "lucide-react";
+import { Loader2, LogOut, Menu, Moon, Sun } from "lucide-react";
 import { AuthView } from "./components/AuthView";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ConversationView } from "./components/ConversationView";
+import { DashboardView } from "./components/DashboardView";
+import { DatasetsView } from "./components/DatasetsView";
+import { ModelsView } from "./components/ModelsView";
 import { NewPipelineView } from "./components/NewPipelineView";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, type NavSection } from "./components/Sidebar";
 import { api, ApiError, getStoredToken, setStoredToken } from "./lib/api";
+import { formatPipelineCode } from "./lib/format";
 import { applyThemeMeta, getResolvedTheme, toggleTheme, type ResolvedTheme } from "./lib/theme";
 import type {
   ApprovalRequestPayload,
@@ -26,6 +30,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
 
+  const [section, setSection] = useState<NavSection>("pipelines");
   const [runs, setRuns] = useState<PipelineRunSummary[]>([]);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [activeRun, setActiveRun] = useState<PipelineRunResponse | null>(null);
@@ -48,7 +53,7 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Keep theme in sync across tabs and system changes.
+  // Keep color scheme synced across tabs and OS changes.
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncTheme = () => {
@@ -67,16 +72,22 @@ export function App() {
     };
   }, []);
 
-  // Update browser tab title to match the active view.
+  // Update browser tab title to match active route.
   useEffect(() => {
     if (!user) {
-      document.title = "Sign In | MLOps Studio";
+      document.title = "Sign In | FlowForge";
     } else if (activeRun) {
-      document.title = `${activeRun.title || "Pipeline"} | MLOps Studio`;
+      document.title = `${formatPipelineCode(activeRun.run_id)} | FlowForge`;
+    } else if (section === "dashboard") {
+      document.title = "Dashboard | FlowForge";
+    } else if (section === "datasets") {
+      document.title = "Datasets | FlowForge";
+    } else if (section === "models") {
+      document.title = "Models | FlowForge";
     } else {
-      document.title = "New Pipeline | MLOps Studio";
+      document.title = "New ML Pipeline | FlowForge";
     }
-  }, [user, activeRun]);
+  }, [user, activeRun, section]);
 
   const refreshWorkspace = useCallback(async () => {
     const [runList, datasetList] = await Promise.all([api.listRuns(), api.listDatasets()]);
@@ -84,7 +95,6 @@ export function App() {
     setDatasets(datasetList);
   }, []);
 
-  // Bootstrap existing JWT session on initial page load.
   useEffect(() => {
     const token = getStoredToken();
     if (!token) {
@@ -113,6 +123,7 @@ export function App() {
   async function handleAuthenticated(auth: AuthTokenResponse) {
     setStoredToken(auth.access_token);
     setUser(auth.user);
+    setSection("pipelines");
     try {
       await refreshWorkspace();
     } catch (err) {
@@ -130,9 +141,11 @@ export function App() {
     setDatasets([]);
     setActiveRun(null);
     setPreselectedDatasetId(null);
+    setSection("pipelines");
   }
 
   async function handleSelectRun(runId: string) {
+    setSection("pipelines");
     setLoadingRun(true);
     try {
       const detail = await api.getRun(runId);
@@ -149,7 +162,7 @@ export function App() {
     try {
       const uploaded = await api.uploadDataset(file);
       setDatasets((prev) => [uploaded, ...prev]);
-      showToast("info", `Uploaded ${uploaded.filename}`);
+      showToast("info", `Uploaded ${uploaded.filename} to MinIO`);
       return uploaded;
     } catch (err) {
       showToast("error", err instanceof ApiError ? err.message : "Dataset upload failed.");
@@ -190,6 +203,20 @@ export function App() {
     }
   }
 
+  async function handleSendMessage(payload: { message: string; dataset_id?: string }) {
+    if (!activeRun) return;
+    setBusyAction(true);
+    try {
+      const updated = await api.sendMessage(activeRun.run_id, payload);
+      setActiveRun(updated);
+      await refreshWorkspace();
+    } catch (err) {
+      showToast("error", err instanceof ApiError ? err.message : "Could not send message.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
   async function handleConfirmDelete() {
     const target = deleteTarget;
     setDeleteTarget(null);
@@ -202,7 +229,7 @@ export function App() {
         if (activeRun?.run_id === target.item.run_id) {
           setActiveRun(null);
         }
-        showToast("info", "Pipeline conversation deleted.");
+        showToast("info", "Pipeline deleted.");
       } else {
         await api.deleteDataset(target.item.id);
         setDatasets((prev) => prev.filter((d) => d.id !== target.item.id));
@@ -234,6 +261,8 @@ export function App() {
     );
   }
 
+  const readyModelsCount = runs.filter((r) => r.status === "RELEASE_READY").length;
+
   const activeRunSummary: PipelineRunSummary | null = activeRun
     ? runs.find((r) => r.run_id === activeRun.run_id) ?? {
         run_id: activeRun.run_id,
@@ -248,6 +277,26 @@ export function App() {
       }
     : null;
 
+  const breadcrumbParent =
+    section === "dashboard"
+      ? "Workspace"
+      : section === "datasets"
+        ? "Workspace"
+        : section === "models"
+          ? "Workspace"
+          : "Pipelines";
+
+  const breadcrumbCurrent =
+    section === "dashboard"
+      ? "Dashboard"
+      : section === "datasets"
+        ? "Datasets"
+        : section === "models"
+          ? "Models"
+          : activeRun
+            ? formatPipelineCode(activeRun.run_id)
+            : "New ML Pipeline";
+
   return (
     <div className="flex h-full bg-canvas text-ink">
       <a
@@ -258,53 +307,109 @@ export function App() {
       </a>
 
       <Sidebar
-        user={user}
-        runs={runs}
-        datasets={datasets}
-        activeRunId={activeRun?.run_id ?? null}
-        theme={theme}
+        activeSection={section}
+        runsCount={runs.length}
+        datasetsCount={datasets.length}
+        modelsCount={readyModelsCount}
         mobileOpen={mobileMenuOpen}
-        uploadingDataset={uploadingDataset}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        onNewPipeline={(datasetId) => {
+        onSelectSection={(nextSection) => {
+          setSection(nextSection);
           setActiveRun(null);
-          setPreselectedDatasetId(datasetId ?? null);
         }}
-        onSelectRun={(runId) => void handleSelectRun(runId)}
-        onRequestDeleteRun={(run) => setDeleteTarget({ kind: "run", item: run })}
-        onUploadDataset={(file) => void handleUploadDataset(file)}
-        onRequestDeleteDataset={(ds) => setDeleteTarget({ kind: "dataset", item: ds })}
-        onToggleTheme={handleToggleTheme}
-        onLogout={handleLogout}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile top bar */}
-        <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open navigation menu"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-ink hover:bg-subtle"
-          >
-            <Menu className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <span className="font-display text-sm font-semibold text-ink">MLOps Studio</span>
-          <div className="w-9" aria-hidden="true" />
-        </div>
+        {/* Crisp top breadcrumb & user bar */}
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink transition hover:bg-subtle lg:hidden"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
 
-        <main id="main-workspace" tabIndex={-1} className="flex-1 overflow-y-auto">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRun(null);
+                  if (section !== "pipelines") setSection("dashboard");
+                }}
+                className="truncate text-muted transition hover:text-ink"
+              >
+                {breadcrumbParent}
+              </button>
+              <span className="text-line-strong" aria-hidden="true">
+                /
+              </span>
+              <span className="truncate font-semibold text-ink">{breadcrumbCurrent}</span>
+            </nav>
+          </div>
+
+          {/* Right user profile & controls */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-subtle hover:text-ink"
+            >
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+
+            <div className="flex items-center gap-2.5 pl-1">
+              <div
+                aria-hidden="true"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-subtle font-display text-xs font-semibold uppercase text-ink"
+              >
+                {user.username.slice(0, 2)}
+              </div>
+              <span className="hidden text-xs font-medium text-ink sm:inline">
+                {user.username}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-danger-soft hover:text-danger"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable main content */}
+        <main
+          id="main-workspace"
+          tabIndex={-1}
+          className={activeRun ? "flex-1 overflow-hidden" : "flex-1 overflow-y-auto"}
+        >
           {loadingRun ? (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-muted">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Loading pipeline conversation...</span>
+              <span>Loading pipeline...</span>
             </div>
           ) : activeRun ? (
             <ConversationView
               run={activeRun}
+              datasets={datasets}
               busy={busyAction}
+              uploadingDataset={uploadingDataset}
+              onBack={() => setActiveRun(null)}
               onRefresh={() => void handleSelectRun(activeRun.run_id)}
               onDecision={(payload) => void handleDecision(payload)}
+              onSendMessage={handleSendMessage}
+              onUploadDataset={handleUploadDataset}
               onRequestDelete={() => {
                 if (activeRunSummary) {
                   setDeleteTarget({ kind: "run", item: activeRunSummary });
@@ -312,14 +417,44 @@ export function App() {
               }}
               onError={(msg) => showToast("error", msg)}
             />
+          ) : section === "dashboard" ? (
+            <DashboardView
+              runs={runs}
+              datasets={datasets}
+              onNewPipeline={() => setSection("pipelines")}
+              onSelectRun={(runId) => void handleSelectRun(runId)}
+              onRequestDeleteRun={(run) => setDeleteTarget({ kind: "run", item: run })}
+            />
+          ) : section === "datasets" ? (
+            <DatasetsView
+              datasets={datasets}
+              uploadingDataset={uploadingDataset}
+              onUploadDataset={handleUploadDataset}
+              onLaunchWithDataset={(datasetId) => {
+                setPreselectedDatasetId(datasetId);
+                setSection("pipelines");
+              }}
+              onRequestDeleteDataset={(ds) => setDeleteTarget({ kind: "dataset", item: ds })}
+            />
+          ) : section === "models" ? (
+            <ModelsView
+              runs={runs}
+              onSelectRun={(runId) => void handleSelectRun(runId)}
+              onNewPipeline={() => setSection("pipelines")}
+              onError={(msg) => showToast("error", msg)}
+            />
           ) : (
             <NewPipelineView
               datasets={datasets}
+              runs={runs}
               initialDatasetId={preselectedDatasetId}
               uploadingDataset={uploadingDataset}
               startingRun={busyAction}
               onUploadDataset={handleUploadDataset}
               onStartRun={handleStartRun}
+              onSelectRun={(runId) => void handleSelectRun(runId)}
+              onRequestDeleteRun={(run) => setDeleteTarget({ kind: "run", item: run })}
+              onViewAllPipelines={() => setSection("dashboard")}
             />
           )}
         </main>
@@ -345,12 +480,12 @@ export function App() {
         open={deleteTarget !== null}
         title={
           deleteTarget?.kind === "run"
-            ? "Delete pipeline conversation?"
+            ? "Delete pipeline?"
             : "Delete uploaded dataset?"
         }
         description={
           deleteTarget?.kind === "run"
-            ? `This removes "${deleteTarget.item.title || deleteTarget.item.run_id}" and its saved artifacts.`
+            ? `This removes "${deleteTarget.item.title || formatPipelineCode(deleteTarget.item.run_id)}" and its saved artifacts.`
             : deleteTarget?.kind === "dataset"
               ? `This permanently deletes "${deleteTarget.item.filename}" from storage.`
               : ""

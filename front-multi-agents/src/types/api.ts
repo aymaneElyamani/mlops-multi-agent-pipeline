@@ -97,6 +97,11 @@ export interface PipelineRunSummary {
   updated_at: string;
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface PipelineRunResponse {
   run_id: string;
   title: string | null;
@@ -104,6 +109,7 @@ export interface PipelineRunResponse {
   objective: string | null;
   status: string;
   assistant_message: string | null;
+  messages?: ChatMessage[];
   target: string | null;
   task_type: string | null;
   pending_approval: PendingApproval | null;

@@ -153,6 +153,16 @@ export const api = {
     });
   },
 
+  sendMessage(
+    runId: string,
+    payload: { message: string; dataset_id?: string }
+  ): Promise<PipelineRunResponse> {
+    return request<PipelineRunResponse>(`/pipeline/runs/${encodeURIComponent(runId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   deleteRun(runId: string): Promise<void> {
     return request<void>(`/pipeline/runs/${encodeURIComponent(runId)}`, {
       method: "DELETE",

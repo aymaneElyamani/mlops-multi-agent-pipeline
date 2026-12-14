@@ -19,7 +19,7 @@ function renderInline(line: string) {
       return (
         <code
           key={idx}
-          className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[12px] text-ink"
+          className="rounded-md bg-subtle px-1.5 py-0.5 font-mono text-[12px] text-ink"
         >
           {token.slice(1, -1)}
         </code>
@@ -29,22 +29,23 @@ function renderInline(line: string) {
   });
 }
 
-// Format plain natural-language assistant messages with paragraphs and bullet lists.
+// Format natural-language assistant messages with paragraphs, bullet lists, and numbered lists.
 export function MessageText({ text }: MessageTextProps) {
   const blocks = text.trim().split(/\n\s*\n/);
 
   return (
-    <div className="space-y-3 text-sm leading-relaxed text-ink-secondary">
+    <div className="space-y-3 text-[14px] leading-6 text-ink-secondary">
       {blocks.map((block, bIdx) => {
         const lines = block
           .split("\n")
           .map((line) => line.trim())
           .filter(Boolean);
         const isBulletList = lines.length > 0 && lines.every((l) => /^[-*•]\s+/.test(l));
+        const isNumberedList = lines.length > 0 && lines.every((l) => /^\d+\.\s+/.test(l));
 
         if (isBulletList) {
           return (
-            <ul key={bIdx} className="space-y-1.5 pl-4 list-disc marker:text-muted">
+            <ul key={bIdx} className="list-disc space-y-1.5 pl-5 marker:text-muted">
               {lines.map((line, lIdx) => (
                 <li key={lIdx}>{renderInline(line.replace(/^[-*•]\s+/, ""))}</li>
               ))}
@@ -52,8 +53,18 @@ export function MessageText({ text }: MessageTextProps) {
           );
         }
 
+        if (isNumberedList) {
+          return (
+            <ol key={bIdx} className="list-decimal space-y-1.5 pl-5 marker:font-medium marker:text-muted">
+              {lines.map((line, lIdx) => (
+                <li key={lIdx}>{renderInline(line.replace(/^\d+\.\s+/, ""))}</li>
+              ))}
+            </ol>
+          );
+        }
+
         return (
-          <div key={bIdx} className="space-y-1">
+          <div key={bIdx} className="space-y-1.5">
             {lines.map((line, lIdx) => {
               if (/^[-*•]\s+/.test(line)) {
                 return (
