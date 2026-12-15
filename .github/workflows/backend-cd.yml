@@ -172,7 +172,7 @@ jobs:
           }
           kubectl -n mlops exec $postgresPod -- sh -c 'grep -q 0.0.0.0/0 $PGDATA/pg_hba.conf || grep -qE ^host[[:space:]]+all[[:space:]]+all[[:space:]]+all $PGDATA/pg_hba.conf || printf host\\tall\\tall\\t0.0.0.0/0\\tscram-sha-256\\n >> $PGDATA/pg_hba.conf'
           if ($LASTEXITCODE -ne 0) { throw "Could not verify PostgreSQL pg_hba.conf." }
-          kubectl -n mlops exec $postgresPod -- psql -U mlops -d postgres -c "SELECT pg_reload_conf();"
+          kubectl -n mlops exec $postgresPod -- psql -U mlops -d template1 -c "SELECT pg_reload_conf();"
           if ($LASTEXITCODE -ne 0) { throw "Could not reload PostgreSQL configuration." }
           $deploymentManifest = (Get-Content -Raw server-multi-agents/deploy/k8s/deployment.yaml) -replace 'image:\s+ghcr\.io/\S+', "image: $env:IMAGE_REF"
           if ($deploymentManifest -notmatch [regex]::Escape($env:IMAGE_REF)) {
