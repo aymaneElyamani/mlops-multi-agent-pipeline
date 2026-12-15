@@ -24,7 +24,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: api
-          image: ghcr.io/aymaneelyamani/mlops-multi-agent-pipeline:latest
+          image: ghcr.io/aymaneelyamani/mlops-multi-agent-pipeline:develop
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
