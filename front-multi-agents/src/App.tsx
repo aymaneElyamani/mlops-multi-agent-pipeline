@@ -99,17 +99,17 @@ export function App() {
   // Update browser tab title to match active route.
   useEffect(() => {
     if (!user) {
-      document.title = "Sign In | FlowForge";
+      document.title = "Sign In | ModelPilot";
     } else if (activeRun) {
-      document.title = `${activeRun.title || "Pipeline"} | FlowForge`;
+      document.title = `${activeRun.title || "Pipeline"} | ModelPilot`;
     } else if (section === "dashboard") {
-      document.title = "Dashboard | FlowForge";
+      document.title = "Dashboard | ModelPilot";
     } else if (section === "datasets") {
-      document.title = "Datasets | FlowForge";
+      document.title = "Datasets | ModelPilot";
     } else if (section === "models") {
-      document.title = "Models | FlowForge";
+      document.title = "Models | ModelPilot";
     } else {
-      document.title = "New ML Pipeline | FlowForge";
+      document.title = "New ML Pipeline | ModelPilot";
     }
   }, [user, activeRun, section]);
 

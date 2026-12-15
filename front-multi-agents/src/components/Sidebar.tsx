@@ -65,15 +65,13 @@ export function Sidebar({
             }}
             className="flex items-center gap-3 text-left"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent font-display text-sm font-bold text-white shadow-sm">
-              M
-            </div>
+            <img src="/modelpilot-mark.svg" alt="" className="h-9 w-9 rounded-xl shadow-sm" />
             <div>
               <div className="font-display text-sm font-bold leading-tight text-white">
-                FlowForge
+                ModelPilot
               </div>
               <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-rail-muted">
-                ML Platform
+                Multi-Agent ML Studio
               </div>
             </div>
           </button>

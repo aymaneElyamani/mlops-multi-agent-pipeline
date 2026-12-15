@@ -167,7 +167,7 @@ export function ConversationView({
     run.status === "WAITING_APPROVAL"
       ? "Ask for changes to this plan, or use Approve above..."
       : run.status === "NEEDS_INPUT"
-        ? "Reply to FlowForge Assistant (e.g. specify the target column or attach another CSV)..."
+        ? "Reply to ModelPilot Assistant (e.g. specify the target column or attach another CSV)..."
         : "Send a follow-up message or attach a different CSV...";
 
   return (
@@ -299,7 +299,7 @@ export function ConversationView({
                 </div>
                 <div className="min-w-0 flex-1 pt-0.5">
                   <div className="mb-1.5 flex items-center gap-2 text-xs">
-                    <span className="font-semibold text-ink">FlowForge Assistant</span>
+                    <span className="font-semibold text-ink">ModelPilot Assistant</span>
                     {idx === threadMessages.length - 1 && run.updated_at && (
                       <span className="text-[11px] text-muted">
                         {formatTimestamp(run.updated_at)}
@@ -319,7 +319,7 @@ export function ConversationView({
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               </div>
               <div className="rounded-2xl border border-line bg-surface px-4 py-3 text-xs font-medium text-ink-secondary">
-                FlowForge agents are analyzing and preparing the next step...
+                ModelPilot agents are analyzing and preparing the next step...
               </div>
             </div>
           )}
@@ -477,7 +477,7 @@ export function ConversationView({
                 </button>
 
                 <label htmlFor="chat-reply-input" className="sr-only">
-                  Message FlowForge Assistant
+                  Message ModelPilot Assistant
                 </label>
                 <textarea
                   ref={textareaRef}

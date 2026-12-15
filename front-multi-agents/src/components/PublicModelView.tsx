@@ -90,7 +90,7 @@ export function PublicModelView({
       .then((info) => {
         setModel(info);
         setFormValues(buildInitialValues(info.input_schema));
-        document.title = `${info.title} | FlowForge Model`;
+        document.title = `${info.title} | ModelPilot Model`;
       })
       .catch((err) => {
         setLoadError(
@@ -163,7 +163,7 @@ export function PublicModelView({
               type="button"
               onClick={onOpenWorkspace}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-sm font-bold text-white"
-              aria-label="Open FlowForge Workspace"
+              aria-label="Open ModelPilot Workspace"
             >
               M
             </button>
@@ -180,7 +180,7 @@ export function PublicModelView({
                 )}
               </div>
               <div className="text-[11px] text-muted">
-                FlowForge · Live Model Endpoint
+                ModelPilot · Live Model Endpoint
               </div>
             </div>
           </div>
@@ -255,7 +255,7 @@ export function PublicModelView({
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Go to FlowForge Workspace</span>
+              <span>Go to ModelPilot Workspace</span>
             </button>
           </section>
         ) : (
