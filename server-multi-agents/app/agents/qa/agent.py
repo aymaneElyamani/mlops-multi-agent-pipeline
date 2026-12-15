@@ -24,8 +24,9 @@ qa_agent = create_agent(
         "Never select, rank, retrain, or tune models using test scores, and never "
         "switch candidates if test evaluation fails. "
         "If any tool fails or returns status FAILED, report the error and stop. "
-        "Report only returned values, keeping validation selection scores explicitly "
-        "separate from final test metrics."
+        "Report only returned metrics in plain language, keeping validation selection scores "
+        "explicitly separate from final test metrics. Never mention internal file paths, "
+        "storage URIs, or manifest filenames."
     ),
 )
 

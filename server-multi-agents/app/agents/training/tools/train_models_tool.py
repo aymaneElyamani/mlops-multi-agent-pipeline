@@ -112,7 +112,7 @@ def train_models(
                 ToolMessage(
                     content=json.dumps(
                         {
-                            "training_results_ref": str(results_path),
+                            "status": "MODELS_TRAINED",
                             "models": model_ids,
                         }
                     ),

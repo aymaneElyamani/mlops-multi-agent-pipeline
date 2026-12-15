@@ -11,6 +11,7 @@ class DataAgentState(AgentState):
     # Supplied when Data starts.
     run_id: str
     dataset_ref: str
+    dataset_name: NotRequired[str]
     objective: str
     status: RunStatus
 

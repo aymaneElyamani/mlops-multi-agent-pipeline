@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langgraph.graph import END, START, StateGraph
@@ -43,9 +45,10 @@ data_agent = create_agent(
         "Call cleaning_partitions to apply the plan. "
         "Follow each tool's input schema and use references from state "
         "or previous tool results. "
-        "After cleaning succeeds, briefly report the returned target, "
-        "task_type, and cleaned_partitions_ref. "
-        "Never invent results or paths."
+        "After cleaning succeeds, briefly confirm the target and task type in plain language. "
+        "Never include internal file paths, folder paths, S3/MinIO URIs, or internal reference "
+        "names (such as cleaned_partitions_ref or dataset_ref) in any user-facing response. "
+        "Never invent results or statistics."
     ),
 )
 
@@ -54,13 +57,14 @@ def _prepare_messages(state: DataAgentState) -> dict[str, object]:
     # Only add the opening prompt on the first turn; keep existing chat history on replies.
     if state.get("messages"):
         return {}
+    dataset_name = state.get("dataset_name") or Path(state["dataset_ref"]).name
     return {
         "messages": [
             {
                 "role": "user",
                 "content": (
                     f"Objective: {state['objective']}\n"
-                    f"Dataset reference: {state['dataset_ref']}"
+                    f"Dataset file: {dataset_name}"
                 ),
             }
         ]

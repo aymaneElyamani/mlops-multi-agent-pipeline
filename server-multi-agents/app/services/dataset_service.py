@@ -101,6 +101,25 @@ class DatasetService:
     def list_for_user(self, user: User) -> list[Dataset]:
         return self._datasets.list_by_user(user.id)
 
+    def get_dataset_name(
+        self,
+        user: User,
+        *,
+        dataset_id: str | None = None,
+        dataset_ref: str | None = None,
+    ) -> str:
+        # Return the clean user-facing CSV filename without any server or S3 path.
+        if dataset_id:
+            dataset = self._datasets.get_by_id_for_user(dataset_id, user.id)
+            if dataset is not None:
+                return dataset.filename
+        if dataset_ref:
+            dataset = self._datasets.get_by_ref_for_user(dataset_ref, user.id)
+            if dataset is not None:
+                return dataset.filename
+            return Path(dataset_ref).name
+        return "dataset.csv"
+
     def resolve_for_run(
         self,
         user: User,

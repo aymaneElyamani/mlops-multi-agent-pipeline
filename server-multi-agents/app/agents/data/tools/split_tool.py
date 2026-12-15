@@ -70,7 +70,7 @@ def split_dataset(
     toJsonManifest(manifest_path, manifest)
 
     summary = {
-        "partitions_ref": str(manifest_path),
+        "status": "SPLITTED",
         "row_counts": {name: len(partition) for name, partition in partitions.items()},
     }
 

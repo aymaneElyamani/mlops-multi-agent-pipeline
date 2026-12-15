@@ -109,7 +109,6 @@ def evaluate_selected_model_on_test(runtime: ToolRuntime[None, QAAgentState]) ->
 
     summary = {
         "status": evaluation_status,
-        "qa_results_ref": str(qa_results_path),
         "selected_model_id": state["selected_model_id"],
         "selection_metric": state["selection_metric"],
         "selection_score": state["selection_score"],

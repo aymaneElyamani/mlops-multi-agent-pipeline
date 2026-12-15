@@ -33,8 +33,7 @@ def list_pipeline_runs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[PipelineRunSummary]:
-    runs = PipelineService(db).list_runs(current_user)
-    return [PipelineRunSummary.model_validate(run) for run in runs]
+    return PipelineService(db).list_runs(current_user)
 
 
 @router.get("/{run_id}", response_model=PipelineRunResponse)

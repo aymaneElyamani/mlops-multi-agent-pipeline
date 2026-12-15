@@ -14,6 +14,7 @@ from sklearn.pipeline import Pipeline
 from app.agents.training.artifacts import load_run_manifest, require_run_file
 from app.config import run_output_dir
 from app.pipeline.state import PipelineState
+from app.services.serving_service import extract_input_schema
 
 RELEASE_VERSION = "1.0.0"
 
@@ -111,9 +112,10 @@ def create_release_package(state: PipelineState) -> dict[str, object]:
         validation_path = require_run_file(qa["validation_ref"], run_id)
         require_run_file(qa["test_partition_ref"], run_id)
 
+        preprocessor_obj = joblib.load(preprocessor_source)
         pipeline = Pipeline(
             steps=[
-                ("preprocess", joblib.load(preprocessor_source)),
+                ("preprocess", preprocessor_obj),
                 ("model", joblib.load(model_source)),
             ]
         )
@@ -122,6 +124,24 @@ def create_release_package(state: PipelineState) -> dict[str, object]:
 
         prediction_shape = _verify_pipeline_artifact(
             pipeline_path, model_source, validation_path, feature_columns
+        )
+
+        # Read raw train split if present to populate realistic examples and ranges for the model template UI.
+        raw_train_df = None
+        partitions_manifest_path = run_output_dir(run_id) / "partitions.json"
+        if partitions_manifest_path.is_file():
+            try:
+                partitions_manifest = json.loads(partitions_manifest_path.read_text(encoding="utf-8"))
+                raw_train_path = require_run_file(partitions_manifest["paths"]["train"], run_id)
+                raw_train_df = pd.read_csv(raw_train_path)
+            except Exception:
+                raw_train_df = None
+
+        raw_feature_columns = cleaned.get("preprocessing", {}).get("raw_feature_columns")
+        input_schema = extract_input_schema(
+            preprocessor_obj,
+            raw_columns=raw_feature_columns,
+            sample_df=raw_train_df,
         )
 
         selected_id = qa["selected_model_id"]
@@ -139,7 +159,8 @@ def create_release_package(state: PipelineState) -> dict[str, object]:
             "target": qa.get("target"),
             "selected_model_id": selected_id,
             "algorithm": candidate.get("algorithm") if candidate else None,
-            "raw_feature_columns": cleaned.get("preprocessing", {}).get("raw_feature_columns"),
+            "raw_feature_columns": raw_feature_columns,
+            "input_schema": input_schema,
             "feature_columns": feature_columns,
             "artifacts": {"pipeline": pipeline_path.name},
             "validation": {

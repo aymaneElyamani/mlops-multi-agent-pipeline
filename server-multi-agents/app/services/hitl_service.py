@@ -1,4 +1,4 @@
-# Translate between LangGraph HITL interrupts, natural-language summaries, and REST payloads.
+# Parse LangGraph HITL interrupts and validate human resume commands.
 
 import json
 import math
@@ -8,18 +8,10 @@ from fastapi import HTTPException
 from langgraph.types import Command
 from pydantic import ValidationError
 
+from app.agents.agents_config import ALGORITHMS_BY_TASK, MLTypeProblem
 from app.agents.data.schemas import PreparationPlan
-from app.agents.release.tools.package_model_tool import RELEASE_VERSION
 from app.agents.training.schemas import TrainingPlan
-from app.api.schemas import (
-    ApprovalHistoryItem,
-    ApprovalRequest,
-    ArtifactDownload,
-    ChatMessage,
-    PendingApproval,
-    PipelineRunResponse,
-)
-from app.db.models import PipelineRun
+from app.api.schemas import ApprovalRequest, PendingApproval
 
 _APPROVAL_SPEC = {
     "cleaning_partitions": ("data", "plan", PreparationPlan),
@@ -60,56 +52,6 @@ def extract_analysis_summary(messages: list[Any] | None) -> dict[str, Any] | Non
     return None
 
 
-def extract_last_assistant_text(messages: list[Any] | None) -> str | None:
-    # Extract the latest plain-text AI message (e.g., clarification questions).
-    if not messages:
-        return None
-    for message in reversed(messages):
-        if getattr(message, "type", None) != "ai":
-            continue
-        content = getattr(message, "content", None)
-        if isinstance(content, str) and content.strip():
-            return content.strip()
-    return None
-
-
-def _clean_user_prompt(text: str, fallback_objective: str | None) -> str:
-    # Hide internal prompt scaffolding ("Objective: ...\nDataset reference: ...") in chat bubbles.
-    if text.startswith("Objective: ") and "\nDataset reference:" in text:
-        return (fallback_objective or text.split("\nDataset reference:", 1)[0][11:]).strip()
-    return text.strip()
-
-
-def extract_chat_messages(
-    messages: list[Any] | None,
-    fallback_objective: str | None = None,
-) -> list[ChatMessage]:
-    # Build a clean user/assistant chat history without raw tool calls or system prompts.
-    chat: list[ChatMessage] = []
-    if not messages:
-        return chat
-
-    for message in messages:
-        msg_type = getattr(message, "type", None)
-        if msg_type not in {"human", "ai"}:
-            continue
-        content = getattr(message, "content", None)
-        if not isinstance(content, str) or not content.strip():
-            continue
-        # Skip internal handoff prompts created automatically for Training/QA agents.
-        if msg_type == "human" and content.startswith("Run ID: "):
-            continue
-        role = "user" if msg_type == "human" else "assistant"
-        cleaned = (
-            _clean_user_prompt(content, fallback_objective)
-            if role == "user"
-            else content.strip()
-        )
-        if cleaned and (not chat or chat[-1].role != role or chat[-1].content != cleaned):
-            chat.append(ChatMessage(role=role, content=cleaned))
-    return chat
-
-
 def collect_snapshot_messages(snapshot: Any) -> list[Any]:
     # Collect messages across the parent graph and any nested subgraph tasks.
     if snapshot is None:
@@ -141,7 +83,6 @@ def build_pending_approval(
 
     return PendingApproval(
         stage=stage,
-        tool=tool_name,
         target=args.get("target"),
         task_type=args.get("task_type"),
         proposed_plan=proposed_plan,
@@ -150,129 +91,106 @@ def build_pending_approval(
     )
 
 
-def format_approval_message(pending: PendingApproval) -> str:
-    # Build a clear, human-friendly summary of what needs approval at the current stage.
-    plan = pending.proposed_plan or {}
-
-    if pending.stage == "data":
-        parts = [
-            f"I analyzed your dataset for a {pending.task_type or 'supervised'} task "
-            f"predicting '{pending.target or 'target'}'."
-        ]
-        if pending.analysis_summary:
-            rows = pending.analysis_summary.get("row_count")
-            missing = {
-                col: count
-                for col, count in (pending.analysis_summary.get("missing_counts") or {}).items()
-                if count
-            }
-            if rows is not None:
-                parts.append(f"Found {rows} rows.")
-            if missing:
-                missing_text = ", ".join(f"{col} ({count})" for col, count in missing.items())
-                parts.append(f"Missing values detected in: {missing_text}.")
-        imputations = plan.get("imputation") or []
-        encodings = plan.get("encoding") or []
-        imp_text = (
-            ", ".join(f"{r['column']} ({r['method']})" for r in imputations)
-            if imputations
-            else "none"
+def _validate_edited_plan(
+    action_name: str,
+    validated_plan: dict[str, Any],
+    original_args: dict[str, Any],
+    messages: list[Any] | None = None,
+    task_type: str | None = None,
+) -> None:
+    # Check business rules on edited plans before resuming the LangGraph checkpoint.
+    if action_name == "cleaning_partitions":
+        target = original_args.get("target")
+        summary = extract_analysis_summary(messages)
+        known_columns = (
+            set((summary.get("missing_counts") or {}).keys())
+            if isinstance(summary, dict)
+            else set()
         )
-        enc_text = (
-            ", ".join(f"{r['column']} ({r['method']})" for r in encodings)
-            if encodings
-            else "none"
+        seen_columns: set[str] = set()
+        for rule in [*(validated_plan.get("imputation") or []), *(validated_plan.get("encoding") or [])]:
+            col = str(rule.get("column", "")).strip()
+            if not col:
+                raise HTTPException(status_code=422, detail="Every cleaning rule must specify a column name.")
+            if target and col == target:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Cannot transform target column '{target}'. Missing target rows are dropped automatically.",
+                )
+            if known_columns and col not in known_columns:
+                allowed_features = ", ".join(sorted(c for c in known_columns if c != target))
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Unknown column '{col}'. Available features: {allowed_features}.",
+                )
+            if col in seen_columns:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Column '{col}' appears more than once in the cleaning plan.",
+                )
+            seen_columns.add(col)
+
+    elif action_name == "train_models":
+        models = validated_plan.get("selectedModels") or []
+        if not models:
+            raise HTTPException(status_code=422, detail="Select at least one candidate model.")
+        seen_ids: set[str] = set()
+        allowed_algos = (
+            {algo.value for algo in ALGORITHMS_BY_TASK[MLTypeProblem(task_type)]}
+            if task_type in MLTypeProblem.allValues()
+            else None
         )
-        parts.append(f"Proposed preparation plan — Imputation: {imp_text}; Encoding: {enc_text}.")
-        parts.append("Click Continue to apply this plan, edit it, or reject with feedback.")
-        return " ".join(parts)
-
-    if pending.stage == "training":
-        models = plan.get("selectedModels") or []
-        model_list = (
-            ", ".join(f"{m.get('model_id')} ({m.get('algorithm')})" for m in models)
-            if models
-            else "no models"
-        )
-        return (
-            f"Data is ready. I propose training {len(models)} candidate model(s): {model_list}. "
-            "Click Continue to start training, edit the candidates, or reject with feedback."
-        )
-
-    if pending.stage == "release":
-        model_id = plan.get("selected_model_id", "selected model")
-        metric = plan.get("selection_metric", "metric")
-        score = plan.get("selection_score")
-        test_metrics = plan.get("test_metrics") or {}
-        test_summary = ", ".join(
-            f"{k}={round(v, 4) if isinstance(v, float) else v}"
-            for k, v in test_metrics.items()
-            if v is not None
-        )
-        score_text = f"{round(score, 4)}" if isinstance(score, float) else str(score)
-        return (
-            f"QA evaluation passed. Best model: '{model_id}' "
-            f"(validation {metric}={score_text}"
-            f"{f'; test: {test_summary}' if test_summary else ''}). "
-            "Click Continue to package and release this model, or Reject to cancel."
-        )
-
-    return f"Approval required before running '{pending.tool}'."
+        for model in models:
+            model_id = str(model.get("model_id", "")).strip()
+            algorithm = str(model.get("algorithm", "")).strip()
+            if model_id in seen_ids:
+                raise HTTPException(status_code=422, detail=f"Duplicate model_id '{model_id}'.")
+            seen_ids.add(model_id)
+            if allowed_algos is not None and algorithm not in allowed_algos:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Algorithm '{algorithm}' is not supported for {task_type}.",
+                )
 
 
-def format_completion_message(
-    status: str,
-    run: PipelineRun,
-    state: dict[str, Any],
-    messages: list[Any] | None,
-    error: str | None,
-) -> str:
-    # Build a natural-language summary for completed, paused-for-clarification, or failed runs.
-    if status == "RELEASE_READY":
-        model_id = state.get("selected_model_id") or "your selected model"
-        target = state.get("target") or run.target or "the target"
-        task_type = state.get("task_type") or run.task_type or "supervised ML"
-        return (
-            f"Your {task_type} pipeline for '{target}' is complete. "
-            f"Model '{model_id}' has been packaged with its preprocessing into a single "
-            f"ready-to-use pipeline (v{RELEASE_VERSION}). You can now download the artifacts below."
-        )
+def _prepare_plan_for_validation(
+    action_name: str,
+    raw_plan: dict[str, Any] | None,
+) -> dict[str, Any]:
+    # Auto-assign internal model IDs when the client edits a training plan without IDs.
+    if action_name != "train_models" or not isinstance(raw_plan, dict):
+        return raw_plan or {}
+    models = raw_plan.get("selectedModels")
+    if not isinstance(models, list):
+        return raw_plan
 
-    last_ai = extract_last_assistant_text(messages)
-    if last_ai and status not in {"FAILED"}:
-        return last_ai
-    if error:
-        return error
-    return f"Pipeline finished with status {status}."
+    used_ids: set[str] = set()
+    normalized_models: list[Any] = []
+    for idx, item in enumerate(models, start=1):
+        if not isinstance(item, dict):
+            normalized_models.append(item)
+            continue
+        model_copy = dict(item)
+        raw_id = str(model_copy.get("model_id") or "").strip()
+        if not raw_id:
+            algo = str(model_copy.get("algorithm") or "model").strip() or "model"
+            candidate_id = f"{algo}_{idx}"
+            while candidate_id in used_ids:
+                idx += 1
+                candidate_id = f"{algo}_{idx}"
+            model_copy["model_id"] = candidate_id
+        used_ids.add(str(model_copy["model_id"]))
+        normalized_models.append(model_copy)
 
-
-def build_release_artifacts(run_id: str, status: str) -> list[ArtifactDownload]:
-    # Expose downloadable links for the final pipeline package and QA report once released.
-    if status != "RELEASE_READY":
-        return []
-    base = f"/pipeline/runs/{run_id}/artifacts"
-    return [
-        ArtifactDownload(
-            name="pipeline.joblib",
-            label="Final ML Pipeline (preprocessing + model)",
-            download_url=f"{base}/release/v{RELEASE_VERSION}/pipeline.joblib",
-        ),
-        ArtifactDownload(
-            name="metadata.json",
-            label="Release Metadata & Metrics",
-            download_url=f"{base}/release/v{RELEASE_VERSION}/metadata.json",
-        ),
-        ArtifactDownload(
-            name="qa_results.json",
-            label="QA Evaluation Report",
-            download_url=f"{base}/qa_results.json",
-        ),
-    ]
+    return {**raw_plan, "selectedModels": normalized_models}
 
 
 def build_resume_command(
     interrupts: list[Any] | tuple[Any, ...],
     request: ApprovalRequest,
+    *,
+    messages: list[Any] | None = None,
+    task_type: str | None = None,
 ) -> tuple[Command, str, str]:
     # Validate an ApprovalRequest and return (Command(resume=...), stage, tool_name).
     interrupt_value = getattr(interrupts[0], "value", interrupts[0])
@@ -296,9 +214,18 @@ def build_resume_command(
         if not plan_arg_key or schema_cls is None:
             raise HTTPException(status_code=422, detail=f"Editing is not supported for {action_name}")
         try:
-            validated_plan = schema_cls.model_validate(request.plan).model_dump(mode="json")
+            prepared_plan = _prepare_plan_for_validation(action_name, request.plan)
+            validated_plan = schema_cls.model_validate(prepared_plan).model_dump(mode="json")
         except ValidationError as error:
             raise HTTPException(status_code=422, detail=error.errors()) from error
+
+        _validate_edited_plan(
+            action_name,
+            validated_plan,
+            original_args,
+            messages=messages,
+            task_type=task_type or original_args.get("task_type"),
+        )
 
         decision_payload = {
             "type": "edit",
@@ -314,86 +241,3 @@ def build_resume_command(
         }
 
     return Command(resume={"decisions": [decision_payload]}), stage, action_name
-
-
-def to_pipeline_response(
-    run: PipelineRun,
-    *,
-    values: dict[str, Any] | None = None,
-    interrupts: list[Any] | tuple[Any, ...] | None = None,
-    messages: list[Any] | None = None,
-) -> PipelineRunResponse:
-    # Combine persisted PipelineRun metadata with live LangGraph state.
-    state = values or {}
-    all_messages = messages if messages is not None else state.get("messages")
-    active_interrupts = interrupts or state.get("__interrupt__")
-    approvals = [
-        ApprovalHistoryItem(
-            id=item.id,
-            stage=item.stage,
-            tool=item.tool,
-            decision=item.decision,
-            created_at=item.created_at,
-        )
-        for item in run.approvals
-    ]
-
-    chat_messages = extract_chat_messages(all_messages, fallback_objective=run.objective)
-
-    if active_interrupts:
-        pending = build_pending_approval(active_interrupts, all_messages)
-        approval_text = format_approval_message(pending)
-        if not chat_messages or chat_messages[-1].content != approval_text:
-            chat_messages.append(ChatMessage(role="assistant", content=approval_text))
-        return PipelineRunResponse(
-            run_id=run.run_id,
-            title=run.title,
-            dataset_ref=run.dataset_ref,
-            objective=run.objective,
-            status="WAITING_APPROVAL",
-            assistant_message=approval_text,
-            messages=chat_messages,
-            target=pending.target or state.get("target") or run.target,
-            task_type=pending.task_type or state.get("task_type") or run.task_type,
-            pending_approval=pending,
-            approvals=approvals,
-            created_at=run.created_at,
-            updated_at=run.updated_at,
-        )
-
-    status = str(state.get("status", run.status))
-    release_status = state.get("release_status", run.release_status)
-    error = state.get("release_error", run.error)
-    last_ai = extract_last_assistant_text(all_messages)
-
-    # If the agent stopped cleanly during STARTING with an AI reply, it needs user clarification.
-    if status == "STARTING" and last_ai and not error:
-        status = "NEEDS_INPUT"
-
-    if status not in {"RELEASE_READY", "WAITING_APPROVAL", "NEEDS_INPUT"} and not error:
-        error = last_ai or f"Pipeline ended before release completed (status: {status})"
-
-    completion_text = format_completion_message(status, run, state, all_messages, error)
-    if completion_text and (not chat_messages or chat_messages[-1].content != completion_text):
-        chat_messages.append(ChatMessage(role="assistant", content=completion_text))
-
-    return PipelineRunResponse(
-        run_id=run.run_id,
-        title=run.title,
-        dataset_ref=run.dataset_ref,
-        objective=run.objective,
-        status=status,
-        assistant_message=completion_text,
-        messages=chat_messages,
-        target=state.get("target", run.target),
-        task_type=state.get("task_type", run.task_type),
-        approvals=approvals,
-        artifacts=build_release_artifacts(run.run_id, status),
-        qa_results_ref=state.get("qa_results_ref", run.qa_results_ref),
-        release_status=release_status,
-        release_package_ref=state.get("release_package_ref", run.release_package_ref),
-        release_metadata_ref=state.get("release_metadata_ref", run.release_metadata_ref),
-        error=error,
-        created_at=run.created_at,
-        updated_at=run.updated_at,
-    )

@@ -24,6 +24,7 @@ RunStatus = Literal[
 class PipelineState(TypedDict):
     run_id: str
     dataset_ref: str
+    dataset_name: NotRequired[str]
     objective: str
     status: RunStatus
     messages: NotRequired[list]

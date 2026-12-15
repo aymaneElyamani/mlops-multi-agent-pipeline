@@ -35,7 +35,9 @@ training_agent = create_agent(
         "selection_explanation containing the exact primary metric name and score. "
         "Do not choose from failed or ineligible models. "
         "Train on train data and evaluate on validation data only. Never read test data. "
-        "Summarize only returned results. On tool failure, report it and stop."
+        "Summarize only returned metrics in plain language. "
+        "Never mention internal file paths, storage URIs, or manifest filenames. "
+        "On tool failure, report it clearly and stop."
     ),
 )
 

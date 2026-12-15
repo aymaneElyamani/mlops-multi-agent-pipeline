@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
 from app.api.datasets import router as datasets_router
 from app.api.runs import router as pipeline_runs_router
+from app.api.serving import router as serving_router
 from app.db.session import init_db
 from app.pipeline.checkpoints import close_checkpointer, get_checkpointer
 
@@ -32,7 +33,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for router in (auth_router, datasets_router, pipeline_runs_router):
+for router in (auth_router, datasets_router, pipeline_runs_router, serving_router):
     app.include_router(router)
 
 

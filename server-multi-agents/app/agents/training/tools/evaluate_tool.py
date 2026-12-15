@@ -181,7 +181,6 @@ def evaluate_models(runtime: ToolRuntime[None, TrainingAgentState]) -> Command:
     )
 
     summary = {
-        "evaluation_results_ref": str(result_path),
         "selection_rules": selection_rules,
         "status": "EVALUATING_DONE" if has_eligible_candidate else "FAILED",
         "candidates": candidate_summaries,

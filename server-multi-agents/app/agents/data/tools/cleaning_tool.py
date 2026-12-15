@@ -31,6 +31,8 @@ def build_preprocessor(df_train: pd.DataFrame, plan: PreparationPlan) -> ColumnT
 
     for index, rule in enumerate(plan.imputation):
         col = rule.column
+        if col not in df_train.columns:
+            raise ValueError(f"Column '{col}' is not a valid feature column (target cannot be transformed).")
         if rule.method == ImputationConfig.MEAN:
             if df_train[col].dropna().empty:
                 raise ValueError(f"Cannot fit imputation for column '{col}' without train values")
@@ -46,6 +48,8 @@ def build_preprocessor(df_train: pd.DataFrame, plan: PreparationPlan) -> ColumnT
 
     for index, rule in enumerate(plan.encoding):
         col = rule.column
+        if col not in df_train.columns:
+            raise ValueError(f"Column '{col}' is not a valid feature column (target cannot be transformed).")
         if rule.method == EncodingConfig.ONE_HOT:
             encoder = OneHotEncoder(
                 sparse_output=False,
@@ -135,9 +139,14 @@ def cleaning_partitions(
     toJsonManifest(manifest_path, manifest)
 
     summary = {
-        "cleaned_partitions_ref": str(manifest_path),
+        "status": "DATA_READY",
         "target": target,
         "task_type": task_type,
+        "row_counts": {
+            "train": len(cleaned_train),
+            "validation": len(cleaned_validation),
+            "test": len(cleaned_test),
+        },
     }
     return Command(
         update={

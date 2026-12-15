@@ -229,15 +229,20 @@ def test_full_pipeline_pauses_at_data_training_and_release_then_completes(
     assert r2.status_code == 200
     d2 = r2.json()
     assert d2["pending_approval"]["stage"] == "training"
+    assert "tool" not in d2["pending_approval"]
     assert len(d2["approvals"]) == 1
-    assert d2["assistant_message"] and "linear_regression" in d2["assistant_message"]
+    assert "id" not in d2["approvals"][0]
+    assert "tool" not in d2["approvals"][0]
+    proposed_models = d2["pending_approval"]["proposed_plan"]["selectedModels"]
+    assert all("model_id" not in m for m in proposed_models)
+    assert d2["assistant_message"] and "Linear Regression" in d2["assistant_message"]
+    assert "lin_1" not in d2["assistant_message"]
     assert d2["artifacts"] == []
 
-    # 3. Edit Training plan -> runs Training + QA -> pauses at Release
+    # 3. Edit Training plan without passing any internal model_id -> runs Training + QA -> pauses at Release
     edited_training_plan = {
         "selectedModels": [
             {
-                "model_id": "dt_edited",
                 "algorithm": "decision_tree_regressor",
                 "hyperparameters": {"max_depth": 3},
             }
@@ -251,8 +256,11 @@ def test_full_pipeline_pauses_at_data_training_and_release_then_completes(
     assert r3.status_code == 200
     d3 = r3.json()
     assert d3["pending_approval"]["stage"] == "release"
-    assert d3["pending_approval"]["proposed_plan"]["selected_model_id"] == "dt_edited"
-    assert d3["assistant_message"] and "dt_edited" in d3["assistant_message"]
+    release_plan = d3["pending_approval"]["proposed_plan"]
+    assert release_plan["algorithm"] == "decision_tree_regressor"
+    assert "selected_model_id" not in release_plan
+    assert "qa_results_ref" not in release_plan
+    assert d3["assistant_message"] and "Decision Tree Regressor" in d3["assistant_message"]
     assert d3["artifacts"] == []
 
     # Editing Release is rejected with 422
@@ -273,7 +281,7 @@ def test_full_pipeline_pauses_at_data_training_and_release_then_completes(
     d4 = r4.json()
     assert d4["status"] == "RELEASE_READY"
     assert len(d4["approvals"]) == 3
-    assert d4["assistant_message"] and "dt_edited" in d4["assistant_message"]
+    assert d4["assistant_message"] and "Decision Tree Regressor" in d4["assistant_message"]
 
     artifact_names = [a["name"] for a in d4["artifacts"]]
     assert artifact_names == ["pipeline.joblib", "metadata.json", "qa_results.json"]
@@ -293,7 +301,26 @@ def test_full_pipeline_pauses_at_data_training_and_release_then_completes(
 
     art_resp = client.get(f"/pipeline/runs/{run_id}/artifacts/qa_results.json", headers=headers)
     assert art_resp.status_code == 200
-    assert json.loads(art_resp.text)["selected_model_id"] == "dt_edited"
+    assert json.loads(art_resp.text)["selected_model_id"] == "decision_tree_regressor_1"
+
+    # Public serving endpoints work without Authorization header once RELEASE_READY
+    serve_info = client.get(f"/serve/{run_id}")
+    assert serve_info.status_code == 200
+    info_body = serve_info.json()
+    assert info_body["target"] == "price"
+    assert info_body["algorithm"] == "decision_tree_regressor"
+    assert "selected_model_id" not in info_body
+    schema_by_name = {f["name"]: f for f in info_body["input_schema"]}
+    assert schema_by_name["surface"]["type"] == "numeric"
+    assert schema_by_name["city"]["type"] == "categorical"
+    assert len(schema_by_name["city"]["options"]) >= 1
+
+    pred_resp = client.post(
+        f"/serve/{run_id}/predict",
+        json={"inputs": {"surface": None, "rooms": 3, "city": "Casablanca"}},
+    )
+    assert pred_resp.status_code == 200
+    assert isinstance(pred_resp.json()["prediction"], (int, float))
 
     # Duplicate resume -> 409
     assert (
@@ -319,6 +346,21 @@ def test_edit_data_plan_and_reject_release_stops_without_packaging(
         headers=headers,
         json={"dataset_ref": "inputs/houses.csv", "objective": "Predict house price"},
     ).json()["run_id"]
+
+    # Editing Data plan to transform the target column returns 422 without breaking the run.
+    bad_target_edit = client.post(
+        f"/pipeline/runs/{run_id}/resume",
+        headers=headers,
+        json={
+            "decision": "edit",
+            "plan": {
+                "imputation": [{"column": "price", "method": "mean"}],
+                "encoding": [],
+            },
+        },
+    )
+    assert bad_target_edit.status_code == 422
+    assert "target" in bad_target_edit.json()["detail"].lower()
 
     edited_data_plan = {
         "imputation": [{"column": "surface", "method": "max"}],
@@ -464,3 +506,59 @@ def test_clarification_question_allows_user_chat_reply_to_continue(
     assert d2["status"] == "WAITING_APPROVAL"
     assert d2["pending_approval"]["stage"] == "data"
     assert any(m["role"] == "user" and "Predict price" in m["content"] for m in d2["messages"])
+
+
+def test_response_presenter_excludes_internal_refs_and_agent_chatter():
+    from langchain_core.messages import HumanMessage
+    from app.db.models import PipelineRun
+    from app.services.response_presenter import PipelineResponsePresenter
+
+    run = PipelineRun(
+        run_id="run-clean-1",
+        user_id=1,
+        title="House prices",
+        dataset_ref="s3://mlops-artifacts/datasets/1/uuid_houses.csv",
+        objective="Predict house price",
+        status="RELEASE_READY",
+        target="price",
+        task_type="regression",
+    )
+    internal_state = {
+        "status": "RELEASE_READY",
+        "dataset_name": "houses.csv",
+        "target": "price",
+        "task_type": "regression",
+        "selected_model_id": "lin_1",
+        "validation_ranking": [
+            {"model_id": "lin_1", "algorithm": "linear_regression", "score": 0.12}
+        ],
+        "qa_results_ref": "output/run-clean-1/qa_results.json",
+        "release_package_ref": "output/run-clean-1/release/v1.0.0",
+        "release_metadata_ref": "output/run-clean-1/release/v1.0.0/metadata.json",
+    }
+    raw_messages = [
+        HumanMessage(content="Objective: Predict house price\nDataset file: houses.csv"),
+        AIMessage(content="Data ready at output/run-clean-1/cleaned_partitions.json"),
+        HumanMessage(content="Run ID: run-clean-1\nTask type: regression\nTarget: price"),
+        AIMessage(content="QA saved to output/run-clean-1/qa_results.json"),
+    ]
+
+    response = PipelineResponsePresenter().present(
+        run,
+        values=internal_state,
+        messages=raw_messages,
+    )
+    payload = response.model_dump()
+
+    assert "dataset_ref" not in payload
+    assert payload["dataset_name"] == "houses.csv"
+    assert "qa_results_ref" not in payload
+    assert "release_package_ref" not in payload
+    assert "release_metadata_ref" not in payload
+    assert payload["has_qa_report"] is True
+    assert "lin_1" not in (payload["assistant_message"] or "")
+    assert "Linear Regression" in (payload["assistant_message"] or "")
+    assert all("output/" not in msg["content"] for msg in payload["messages"])
+    assert all("Run ID:" not in msg["content"] for msg in payload["messages"])
+    assert all("lin_1" not in msg["content"] for msg in payload["messages"])
+    assert payload["messages"][0] == {"role": "user", "content": "Predict house price"}

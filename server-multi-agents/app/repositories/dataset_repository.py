@@ -36,6 +36,14 @@ class DatasetRepository:
             select(Dataset).where(Dataset.id == dataset_id, Dataset.user_id == user_id)
         )
 
+    def get_by_ref_for_user(self, dataset_ref: str, user_id: int) -> Dataset | None:
+        return self._db.scalar(
+            select(Dataset).where(
+                Dataset.dataset_ref == dataset_ref,
+                Dataset.user_id == user_id,
+            )
+        )
+
     def list_by_user(self, user_id: int) -> list[Dataset]:
         return list(
             self._db.scalars(

@@ -66,6 +66,7 @@ class PipelineRun(Base):
     )
 
     owner: Mapped["User"] = relationship(back_populates="runs")
+    dataset: Mapped["Dataset | None"] = relationship()
     approvals: Mapped[list["RunApproval"]] = relationship(
         back_populates="run",
         cascade="all, delete-orphan",

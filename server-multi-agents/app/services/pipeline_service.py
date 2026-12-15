@@ -4,16 +4,12 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from fastapi import HTTPException
-from langchain_core.messages import HumanMessage
-from langgraph.types import Command
-from sqlalchemy.orm import Session
-
 from app.api.schemas import (
     ApprovalRequest,
     PipelineMessageRequest,
     PipelineRunRequest,
     PipelineRunResponse,
+    PipelineRunSummary,
 )
 from app.config import run_output_dir
 from app.db.models import PipelineRun, User
@@ -22,9 +18,13 @@ from app.services.dataset_service import DatasetService
 from app.services.hitl_service import (
     build_resume_command,
     collect_snapshot_messages,
-    to_pipeline_response,
 )
+from app.services.response_presenter import PipelineResponsePresenter
 from app.services.storage_service import StorageService, get_storage_service
+from fastapi import HTTPException
+from langchain_core.messages import HumanMessage
+from langgraph.types import Command
+from sqlalchemy.orm import Session
 
 _pipeline_graph = None
 
@@ -77,12 +77,16 @@ class PipelineService:
         self._runs = PipelineRepository(db)
         self._storage = storage or get_storage_service()
         self._datasets = DatasetService(db, storage=self._storage)
+        self._presenter = PipelineResponsePresenter()
 
     def start_run(self, user: User, request: PipelineRunRequest) -> PipelineRunResponse:
         dataset_path, dataset_ref, dataset_id = self._datasets.resolve_for_run(
             user,
             dataset_id=request.dataset_id,
             dataset_ref=request.dataset_ref,
+        )
+        dataset_name = self._datasets.get_dataset_name(
+            user, dataset_id=dataset_id, dataset_ref=dataset_ref
         )
         run_id = str(uuid4())
         title = (request.title or request.objective).strip()[:160]
@@ -100,18 +104,20 @@ class PipelineService:
             {
                 "run_id": run_id,
                 "dataset_ref": str(dataset_path),
+                "dataset_name": dataset_name,
                 "objective": request.objective,
                 "status": "STARTING",
             }
         )
         messages = _read_messages_if_interrupted(run_id, result)
-        response = to_pipeline_response(run, values=result, messages=messages)
-        self._sync_run_record(run, response)
+        response = self._presenter.present(run, values=result, messages=messages)
+        self._sync_run_record(run, result, response)
         self._storage.sync_run_directory(run_id, run_output_dir(run_id))
         return response
 
-    def list_runs(self, user: User) -> list[PipelineRun]:
-        return self._runs.list_by_user(user.id)
+    def list_runs(self, user: User) -> list[PipelineRunSummary]:
+        runs = self._runs.list_by_user(user.id)
+        return [self._presenter.present_summary(run) for run in runs]
 
     def get_run(self, user: User, run_id: str) -> PipelineRunResponse:
         run = self._require_user_run(user, run_id)
@@ -122,13 +128,13 @@ class PipelineService:
 
         values = getattr(snapshot, "values", None)
         if snapshot and isinstance(values, dict) and values:
-            return to_pipeline_response(
+            return self._presenter.present(
                 run,
                 values=values,
                 interrupts=getattr(snapshot, "interrupts", None),
                 messages=collect_snapshot_messages(snapshot),
             )
-        return to_pipeline_response(run)
+        return self._presenter.present(run)
 
     def resume_run(
         self,
@@ -145,7 +151,12 @@ class PipelineService:
                 detail=f"Run {run_id} is not waiting for human approval",
             )
 
-        command, stage, tool_name = build_resume_command(interrupts, request)
+        command, stage, tool_name = build_resume_command(
+            interrupts,
+            request,
+            messages=collect_snapshot_messages(snapshot),
+            task_type=run.task_type,
+        )
         self._runs.add_approval(
             run_id=run_id,
             user_id=user.id,
@@ -157,8 +168,8 @@ class PipelineService:
 
         result = resume_pipeline(run_id, command)
         messages = _read_messages_if_interrupted(run_id, result)
-        response = to_pipeline_response(run, values=result, messages=messages)
-        self._sync_run_record(run, response)
+        response = self._presenter.present(run, values=result, messages=messages)
+        self._sync_run_record(run, result, response)
         self._storage.sync_run_directory(run_id, run_output_dir(run_id))
         return response
 
@@ -191,14 +202,20 @@ class PipelineService:
             dataset_path, dataset_ref, dataset_id = self._datasets.resolve_for_run(
                 user, dataset_id=request.dataset_id
             )
+            dataset_name = self._datasets.get_dataset_name(
+                user, dataset_id=dataset_id, dataset_ref=dataset_ref
+            )
             self._runs.update_inputs(run, dataset_id=dataset_id, dataset_ref=dataset_ref)
             reply_text = (
                 f"{request.message}\n\n"
-                f"Updated dataset reference: {dataset_path}. "
+                f"Updated dataset: {dataset_name}. "
                 "Please call load_dataset again to inspect the new dataset."
             )
         else:
             dataset_path, _, _ = self._datasets.resolve_for_run(
+                user, dataset_id=run.dataset_id, dataset_ref=run.dataset_ref
+            )
+            dataset_name = self._datasets.get_dataset_name(
                 user, dataset_id=run.dataset_id, dataset_ref=run.dataset_ref
             )
             reply_text = request.message
@@ -212,14 +229,15 @@ class PipelineService:
             {
                 "run_id": run_id,
                 "dataset_ref": str(dataset_path),
+                "dataset_name": dataset_name,
                 "objective": updated_objective,
                 "status": "STARTING",
                 "messages": updated_messages,
             }
         )
         messages = _read_messages_if_interrupted(run_id, result)
-        response = to_pipeline_response(run, values=result, messages=messages)
-        self._sync_run_record(run, response)
+        response = self._presenter.present(run, values=result, messages=messages)
+        self._sync_run_record(run, result, response)
         self._storage.sync_run_directory(run_id, run_output_dir(run_id))
         return response
 
@@ -252,15 +270,21 @@ class PipelineService:
             raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
         return run
 
-    def _sync_run_record(self, run: PipelineRun, response: PipelineRunResponse) -> None:
+    def _sync_run_record(
+        self,
+        run: PipelineRun,
+        state: dict[str, Any],
+        response: PipelineRunResponse,
+    ) -> None:
+        # Persist both public status fields and internal server artifact refs to PostgreSQL.
         self._runs.update(
             run,
             status=response.status,
             target=response.target,
             task_type=response.task_type,
-            qa_results_ref=response.qa_results_ref,
+            qa_results_ref=state.get("qa_results_ref", run.qa_results_ref),
             release_status=response.release_status,
-            release_package_ref=response.release_package_ref,
-            release_metadata_ref=response.release_metadata_ref,
+            release_package_ref=state.get("release_package_ref", run.release_package_ref),
+            release_metadata_ref=state.get("release_metadata_ref", run.release_metadata_ref),
             error=response.error,
         )

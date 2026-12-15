@@ -24,7 +24,6 @@ class AuthCredentials(BaseModel):
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     username: str
     created_at: datetime
 
@@ -42,7 +41,6 @@ class DatasetResponse(BaseModel):
 
     id: str
     filename: str
-    dataset_ref: str
     size_bytes: int
     created_at: datetime
 
@@ -76,7 +74,6 @@ class PipelineRunRequest(BaseModel):
 
 class PendingApproval(BaseModel):
     stage: str
-    tool: str
     target: str | None = None
     task_type: str | None = None
     proposed_plan: dict[str, Any] = Field(default_factory=dict)
@@ -115,9 +112,7 @@ class ChatMessage(BaseModel):
 
 
 class ApprovalHistoryItem(BaseModel):
-    id: int
     stage: str
-    tool: str
     decision: str
     created_at: datetime
 
@@ -129,11 +124,9 @@ class ArtifactDownload(BaseModel):
 
 
 class PipelineRunSummary(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     run_id: str
     title: str
-    dataset_ref: str
+    dataset_name: str
     objective: str
     status: str
     target: str | None = None
@@ -145,7 +138,7 @@ class PipelineRunSummary(BaseModel):
 class PipelineRunResponse(BaseModel):
     run_id: str
     title: str | None = None
-    dataset_ref: str | None = None
+    dataset_name: str | None = None
     objective: str | None = None
     status: str
     assistant_message: str | None = None
@@ -155,10 +148,51 @@ class PipelineRunResponse(BaseModel):
     pending_approval: PendingApproval | None = None
     approvals: list[ApprovalHistoryItem] = Field(default_factory=list)
     artifacts: list[ArtifactDownload] = Field(default_factory=list)
-    qa_results_ref: str | None = None
+    has_qa_report: bool = False
     release_status: str | None = None
-    release_package_ref: str | None = None
-    release_metadata_ref: str | None = None
     error: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+# --- Public Model Serving ---
+
+class InputFeatureSchema(BaseModel):
+    name: str
+    type: Literal["numeric", "categorical"]
+    options: list[str] = Field(default_factory=list)
+    example: Any = None
+    min: float | None = None
+    max: float | None = None
+
+
+class ServedModelInfo(BaseModel):
+    run_id: str
+    title: str
+    version: str
+    task_type: str | None = None
+    target: str | None = None
+    algorithm: str | None = None
+    test_metrics: dict[str, float | None] = Field(default_factory=dict)
+    input_schema: list[InputFeatureSchema] = Field(default_factory=list)
+    predict_url: str
+    released_at: datetime | None = None
+
+
+class PredictionRequest(BaseModel):
+    inputs: dict[str, Any] | None = None
+    records: list[dict[str, Any]] | None = None
+
+    @model_validator(mode="after")
+    def require_inputs_or_records(self) -> "PredictionRequest":
+        if self.inputs is None and not self.records:
+            raise ValueError("Provide either 'inputs' (single record) or non-empty 'records'")
+        return self
+
+
+class PredictionResponse(BaseModel):
+    target: str | None = None
+    task_type: str | None = None
+    prediction: Any
+    predictions: list[Any]
+    probabilities: list[dict[str, float]] | None = None

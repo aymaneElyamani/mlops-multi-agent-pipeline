@@ -7,6 +7,17 @@ from app.pipeline.state import PipelineState
 from .tools import create_release_package
 
 
+def _selected_algorithm(state: PipelineState) -> str | None:
+    # Look up the winning model algorithm from the QA validation ranking.
+    selected_id = state.get("selected_model_id")
+    for candidate in state.get("validation_ranking") or []:
+        if isinstance(candidate, dict) and candidate.get("model_id") == selected_id:
+            algorithm = candidate.get("algorithm")
+            if isinstance(algorithm, str) and algorithm:
+                return algorithm
+    return None
+
+
 def run_release_agent(state: PipelineState) -> dict[str, object]:
     # Require human approval after QA passes, then package the fixed selection.
     if state.get("status") != "QA_PASSED":
@@ -16,21 +27,21 @@ def run_release_agent(state: PipelineState) -> dict[str, object]:
             "release_error": "Release requires a successful QA evaluation",
         }
 
+    algorithm = _selected_algorithm(state)
     resume_payload = interrupt(
         {
             "action_requests": [
                 {
                     "name": "create_release_package",
                     "args": {
-                        "selected_model_id": state.get("selected_model_id"),
+                        "algorithm": algorithm,
                         "selection_metric": state.get("selection_metric"),
                         "selection_score": state.get("selection_score"),
                         "test_metrics": state.get("test_metrics"),
-                        "qa_results_ref": state.get("qa_results_ref"),
                     },
                     "description": (
                         "Human approval required before creating the release package "
-                        f"for model '{state.get('selected_model_id')}'."
+                        f"for the selected {algorithm or 'ML'} model."
                     ),
                 }
             ],

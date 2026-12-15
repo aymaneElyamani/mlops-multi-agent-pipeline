@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -25,8 +26,9 @@ def load_dataset(runtime: ToolRuntime[None, DataAgentState]) -> dict[str, Any]:
     # 2. Save it locally, for example: inputs/houses.csv.
     # 3. Read the local CSV with Pandas.
 
+    dataset_name = runtime.state.get("dataset_name") or Path(dataset_path).name
     return {
-        "dataset_ref": dataset_path,
+        "dataset_name": dataset_name,
         "schema": {
             "row_count": len(df),
             "column_types": df.dtypes.astype(str).to_dict(),

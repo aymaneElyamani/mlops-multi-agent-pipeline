@@ -45,6 +45,7 @@ def test_auth_register_login_me_and_rejections(api_env):
     reg = client.post("/auth/register", json={"username": "alice", "password": "secret123"})
     assert reg.status_code == 201
     assert reg.json()["user"]["username"] == "alice"
+    assert "id" not in reg.json()["user"]
 
     # Duplicate username -> 409
     dup = client.post("/auth/register", json={"username": "alice", "password": "secret123"})
@@ -83,8 +84,10 @@ def test_dataset_upload_list_delete_and_user_isolation(api_env):
         files={"file": ("sales.csv", b"x,y\n1,2\n", "text/csv")},
     )
     assert up.status_code == 201
-    dataset_id = up.json()["id"]
-    assert up.json()["dataset_ref"].startswith("inputs/u")
+    up_body = up.json()
+    dataset_id = up_body["id"]
+    assert up_body["filename"] == "sales.csv"
+    assert "dataset_ref" not in up_body
 
     # Alice sees it; Bob does not
     assert len(client.get("/datasets", headers=alice_headers).json()) == 1
@@ -131,6 +134,8 @@ def test_post_pipeline_run_and_user_conversation_isolation(api_env, monkeypatch)
     alice_runs = client.get("/pipeline/runs", headers=alice_headers).json()
     assert len(alice_runs) == 1
     assert alice_runs[0]["run_id"] == run_id
+    assert alice_runs[0]["dataset_name"] == "houses.csv"
+    assert "dataset_ref" not in alice_runs[0]
     assert client.get("/pipeline/runs", headers=bob_headers).json() == []
     assert client.get(f"/pipeline/runs/{run_id}", headers=bob_headers).status_code == 404
     assert client.delete(f"/pipeline/runs/{run_id}", headers=bob_headers).status_code == 404

@@ -46,6 +46,15 @@ class PipelineRepository:
             )
         )
 
+    def get_released_by_run_id(self, run_id: str) -> PipelineRun | None:
+        # Return a pipeline run only when it has been released and verified.
+        return self._db.scalar(
+            select(PipelineRun).where(
+                PipelineRun.run_id == run_id,
+                PipelineRun.status == "RELEASE_READY",
+            )
+        )
+
     def list_by_user(self, user_id: int) -> list[PipelineRun]:
         return list(
             self._db.scalars(
