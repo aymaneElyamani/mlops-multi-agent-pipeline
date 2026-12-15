@@ -134,18 +134,47 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not generate the API secret." }
           $apiSecret | kubectl apply -f -
           if ($LASTEXITCODE -ne 0) { throw "Could not apply the API secret." }
-      - name: Apply Kubernetes manifests
-        run: kubectl apply -k server-multi-agents/deploy/k8s
+      - name: Apply Kubernetes dependencies
+        shell: powershell
+        run: |
+          kubectl apply -f server-multi-agents/deploy/k8s/namespace.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the mlops namespace." }
+          kubectl apply -f server-multi-agents/deploy/k8s/configmap.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the application ConfigMap." }
+          kubectl apply -f server-multi-agents/deploy/k8s/inputs-pvc.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the inputs PVC." }
+          kubectl apply -f server-multi-agents/deploy/k8s/output-pvc.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the output PVC." }
+          kubectl apply -f server-multi-agents/deploy/k8s/postgres.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply PostgreSQL resources." }
+          kubectl apply -f server-multi-agents/deploy/k8s/minio.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply MinIO resources." }
       - name: Deploy image and wait for rollout
         id: rollout
         env:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
         shell: powershell
         run: |
-          kubectl -n mlops rollout status deployment/postgres --timeout=180s
-          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rollout did not complete successfully." }
-          kubectl -n mlops rollout status deployment/minio --timeout=180s
-          if ($LASTEXITCODE -ne 0) { throw "MinIO rollout did not complete successfully." }
+          kubectl -n mlops wait --for=condition=Ready pod -l app=postgres --timeout=300s
+          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL pod did not become Ready." }
+          kubectl -n mlops wait --for=condition=Ready pod -l app=minio --timeout=300s
+          if ($LASTEXITCODE -ne 0) { throw "MinIO pod did not become Ready." }
+          $postgresPod = kubectl -n mlops get pods -l app=postgres -o jsonpath='{.items[0].metadata.name}'
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($postgresPod)) {
+            throw "Could not find the ready PostgreSQL pod."
+          }
+          $databaseExists = kubectl -n mlops exec $postgresPod -- psql -U mlops -d template1 -tAc "SELECT 1 FROM pg_database WHERE datname = 'mlops'"
+          if ($LASTEXITCODE -ne 0) { throw "Could not check whether the application database exists." }
+          if ([string]::IsNullOrWhiteSpace($databaseExists) -or $databaseExists.Trim() -ne "1") {
+            kubectl -n mlops exec $postgresPod -- psql -U mlops -d template1 -c "CREATE DATABASE mlops OWNER mlops"
+            if ($LASTEXITCODE -ne 0) { throw "Could not create the application database." }
+          }
+          kubectl apply -f server-multi-agents/deploy/k8s/deployment.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Deployment." }
+          kubectl apply -f server-multi-agents/deploy/k8s/service.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Service." }
+          kubectl apply -f server-multi-agents/deploy/k8s/ingress.yaml
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Ingress." }
           kubectl -n mlops set image deployment/mlops-api api="$env:IMAGE_REF"
           if ($LASTEXITCODE -ne 0) { throw "Could not update the Deployment image." }
           kubectl -n mlops rollout status deployment/mlops-api --timeout=600s
