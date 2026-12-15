@@ -22,8 +22,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  datasetDisplayName,
-  formatPipelineCode,
   formatTimestamp,
   getStatusMeta,
 } from "../lib/format";
@@ -48,6 +46,7 @@ interface ConversationViewProps {
   onDecision: (payload: ApprovalRequestPayload) => void;
   onSendMessage: (payload: { message: string; dataset_id?: string }) => Promise<void>;
   onUploadDataset: (file: File) => Promise<Dataset | null>;
+  onOpenLiveApp: (runId: string) => void;
   onRequestDelete: () => void;
   onError: (message: string) => void;
 }
@@ -78,6 +77,7 @@ export function ConversationView({
   onDecision,
   onSendMessage,
   onUploadDataset,
+  onOpenLiveApp,
   onRequestDelete,
   onError,
 }: ConversationViewProps) {
@@ -188,7 +188,7 @@ export function ConversationView({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate font-display text-sm font-bold text-ink sm:text-base">
-                  {run.title || formatPipelineCode(run.run_id)}
+                  {run.title || "ML Pipeline"}
                 </h1>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_PILL_CLASSES[statusMeta.tone]}`}
@@ -197,11 +197,12 @@ export function ConversationView({
                 </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
-                <span className="font-mono text-accent">{formatPipelineCode(run.run_id)}</span>
-                <span className="inline-flex items-center gap-1">
-                  <FileSpreadsheet className="h-3 w-3 text-success" aria-hidden="true" />
-                  <span className="font-mono">{datasetDisplayName(run.dataset_ref)}</span>
-                </span>
+                {run.dataset_name && (
+                  <span className="inline-flex items-center gap-1">
+                    <FileSpreadsheet className="h-3 w-3 text-success" aria-hidden="true" />
+                    <span className="font-mono">{run.dataset_name}</span>
+                  </span>
+                )}
                 {run.target && (
                   <span>
                     Target: <code className="font-mono text-ink-secondary">{run.target}</code>
@@ -259,9 +260,9 @@ export function ConversationView({
           {/* Approval history pill strip when decisions have been made */}
           {run.approvals.length > 0 && (
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {run.approvals.map((item) => (
+              {run.approvals.map((item, idx) => (
                 <span
-                  key={item.id}
+                  key={`${item.stage}-${item.created_at}-${idx}`}
                   className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-medium text-ink-secondary"
                 >
                   <CheckCircle2
@@ -283,10 +284,10 @@ export function ConversationView({
               <div key={idx} className="flex justify-end">
                 <div className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-4 py-3 text-sm leading-relaxed text-accent-ink shadow-xs sm:max-w-[78%]">
                   <p className="whitespace-pre-wrap">{msg.content}</p>
-                  {idx === 0 && run.dataset_ref && (
+                  {idx === 0 && run.dataset_name && (
                     <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white">
                       <FileSpreadsheet className="h-3 w-3" aria-hidden="true" />
-                      <span className="font-mono">{datasetDisplayName(run.dataset_ref)}</span>
+                      <span className="font-mono">{run.dataset_name}</span>
                     </div>
                   )}
                 </div>
@@ -339,8 +340,10 @@ export function ConversationView({
           {!busy && run.status === "RELEASE_READY" && run.artifacts.length > 0 && (
             <div className="pl-0 sm:pl-11">
               <ArtifactsCard
+                runId={run.run_id}
                 artifacts={run.artifacts}
                 target={run.target}
+                onOpenLiveApp={onOpenLiveApp}
                 onError={onError}
               />
             </div>

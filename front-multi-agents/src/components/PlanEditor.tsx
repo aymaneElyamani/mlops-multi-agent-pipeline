@@ -52,8 +52,7 @@ function normalizeTrainingPlan(raw: Record<string, unknown>, taskType: string | 
     taskType === "classification" ? "logistic_regression" : "linear_regression";
   const list = Array.isArray(raw.selectedModels) ? raw.selectedModels : [];
   const selectedModels: SelectedModelConfig[] = list.map(
-    (m: Record<string, unknown>, idx: number) => ({
-      model_id: String(m.model_id ?? `model_${idx + 1}`),
+    (m: Record<string, unknown>) => ({
       algorithm: String(m.algorithm ?? fallbackAlgo),
       hyperparameters:
         m.hyperparameters && typeof m.hyperparameters === "object"
@@ -189,18 +188,35 @@ export function PlanEditor({
     }
 
     if (stage === "data") {
-      const cleanedImputation = dataPlan.imputation.filter((r) => r.column.trim().length > 0);
-      const cleanedEncoding = dataPlan.encoding.filter((r) => r.column.trim().length > 0);
-      onSubmit({
-        imputation: cleanedImputation.map((r) => ({
-          column: r.column.trim(),
-          method: r.method,
-        })),
-        encoding: cleanedEncoding.map((r) => ({
+      const cleanedImputation = dataPlan.imputation
+        .map((r) => ({ column: r.column.trim(), method: r.method }))
+        .filter((r) => r.column.length > 0);
+      const cleanedEncoding = dataPlan.encoding
+        .map((r) => ({
           column: r.column.trim(),
           method: r.method,
           parameters: r.parameters ?? {},
-        })),
+        }))
+        .filter((r) => r.column.length > 0);
+
+      const seen = new Set<string>();
+      for (const rule of [...cleanedImputation, ...cleanedEncoding]) {
+        if (target && rule.column === target) {
+          setError(
+            `Cannot apply a rule to the target column "${target}". Missing target rows are dropped automatically.`
+          );
+          return;
+        }
+        if (seen.has(rule.column)) {
+          setError(`Column "${rule.column}" is listed more than once.`);
+          return;
+        }
+        seen.add(rule.column);
+      }
+
+      onSubmit({
+        imputation: cleanedImputation,
+        encoding: cleanedEncoding,
       });
       return;
     }
@@ -212,29 +228,17 @@ export function PlanEditor({
       }
 
       const builtModels: SelectedModelConfig[] = [];
-      const seenIds = new Set<string>();
 
       for (let i = 0; i < trainingPlan.selectedModels.length; i += 1) {
         const model = trainingPlan.selectedModels[i];
-        const modelId = model.model_id.trim();
-        if (!modelId) {
-          setError(`Model #${i + 1} needs a model ID.`);
-          return;
-        }
-        if (seenIds.has(modelId)) {
-          setError(`Duplicate model ID "${modelId}". Each model needs a unique ID.`);
-          return;
-        }
-        seenIds.add(modelId);
 
         const parsedParams = parseParamsInput(paramDrafts[i] ?? "");
         if (!parsedParams.ok) {
-          setError(`Model "${modelId}": ${parsedParams.error}`);
+          setError(`Candidate #${i + 1}: ${parsedParams.error}`);
           return;
         }
 
         builtModels.push({
-          model_id: modelId,
           algorithm: model.algorithm,
           hyperparameters: parsedParams.value,
         });
@@ -302,11 +306,12 @@ export function PlanEditor({
         </div>
       ) : stage === "data" ? (
         <div className="mt-4 space-y-5">
-          <datalist id="dataset-columns-list">
-            {suggestedColumns.map((col) => (
-              <option key={col} value={col} />
-            ))}
-          </datalist>
+          {target && (
+            <p className="text-[11px] text-muted">
+              Target column <code className="font-mono text-ink">{target}</code> is excluded
+              automatically (rows with missing target are dropped).
+            </p>
+          )}
 
           {/* Imputation rules */}
           <div>
@@ -316,15 +321,17 @@ export function PlanEditor({
               </span>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const used = new Set([
+                    ...dataPlan.imputation.map((r) => r.column),
+                    ...dataPlan.encoding.map((r) => r.column),
+                  ]);
+                  const nextCol = suggestedColumns.find((c) => !used.has(c)) ?? suggestedColumns[0] ?? "";
                   setDataPlan((prev) => ({
                     ...prev,
-                    imputation: [
-                      ...prev.imputation,
-                      { column: suggestedColumns[0] ?? "", method: "mean" },
-                    ],
-                  }))
-                }
+                    imputation: [...prev.imputation, { column: nextCol, method: "mean" }],
+                  }));
+                }}
                 className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-subtle"
               >
                 <Plus className="h-3 w-3" aria-hidden="true" />
@@ -341,22 +348,44 @@ export function PlanEditor({
                     key={idx}
                     className="grid grid-cols-[1fr_130px_auto] items-center gap-2 rounded-lg border border-line bg-surface p-2"
                   >
-                    <input
-                      type="text"
-                      list="dataset-columns-list"
-                      aria-label={`Imputation column ${idx + 1}`}
-                      value={rule.column}
-                      placeholder="Column name"
-                      onChange={(e) =>
-                        setDataPlan((prev) => ({
-                          ...prev,
-                          imputation: prev.imputation.map((r, i) =>
-                            i === idx ? { ...r, column: e.target.value } : r
-                          ),
-                        }))
-                      }
-                      className="rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
+                    {suggestedColumns.length > 0 ? (
+                      <select
+                        aria-label={`Imputation column ${idx + 1}`}
+                        value={rule.column}
+                        onChange={(e) =>
+                          setDataPlan((prev) => ({
+                            ...prev,
+                            imputation: prev.imputation.map((r, i) =>
+                              i === idx ? { ...r, column: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
+                      >
+                        <option value="">Select feature...</option>
+                        {suggestedColumns.map((col) => (
+                          <option key={col} value={col}>
+                            {col}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        aria-label={`Imputation column ${idx + 1}`}
+                        value={rule.column}
+                        placeholder="Column name"
+                        onChange={(e) =>
+                          setDataPlan((prev) => ({
+                            ...prev,
+                            imputation: prev.imputation.map((r, i) =>
+                              i === idx ? { ...r, column: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
+                      />
+                    )}
                     <select
                       aria-label={`Imputation strategy ${idx + 1}`}
                       value={rule.method}
@@ -403,15 +432,20 @@ export function PlanEditor({
               </span>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const used = new Set([
+                    ...dataPlan.imputation.map((r) => r.column),
+                    ...dataPlan.encoding.map((r) => r.column),
+                  ]);
+                  const nextCol = suggestedColumns.find((c) => !used.has(c)) ?? suggestedColumns[0] ?? "";
                   setDataPlan((prev) => ({
                     ...prev,
                     encoding: [
                       ...prev.encoding,
-                      { column: suggestedColumns[0] ?? "", method: "one_hot", parameters: {} },
+                      { column: nextCol, method: "one_hot", parameters: {} },
                     ],
-                  }))
-                }
+                  }));
+                }}
                 className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-subtle"
               >
                 <Plus className="h-3 w-3" aria-hidden="true" />
@@ -428,22 +462,44 @@ export function PlanEditor({
                     key={idx}
                     className="grid grid-cols-[1fr_130px_auto] items-center gap-2 rounded-lg border border-line bg-surface p-2"
                   >
-                    <input
-                      type="text"
-                      list="dataset-columns-list"
-                      aria-label={`Encoding column ${idx + 1}`}
-                      value={rule.column}
-                      placeholder="Column name"
-                      onChange={(e) =>
-                        setDataPlan((prev) => ({
-                          ...prev,
-                          encoding: prev.encoding.map((r, i) =>
-                            i === idx ? { ...r, column: e.target.value } : r
-                          ),
-                        }))
-                      }
-                      className="rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
+                    {suggestedColumns.length > 0 ? (
+                      <select
+                        aria-label={`Encoding column ${idx + 1}`}
+                        value={rule.column}
+                        onChange={(e) =>
+                          setDataPlan((prev) => ({
+                            ...prev,
+                            encoding: prev.encoding.map((r, i) =>
+                              i === idx ? { ...r, column: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
+                      >
+                        <option value="">Select feature...</option>
+                        {suggestedColumns.map((col) => (
+                          <option key={col} value={col}>
+                            {col}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        aria-label={`Encoding column ${idx + 1}`}
+                        value={rule.column}
+                        placeholder="Column name"
+                        onChange={(e) =>
+                          setDataPlan((prev) => ({
+                            ...prev,
+                            encoding: prev.encoding.map((r, i) =>
+                              i === idx ? { ...r, column: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
+                      />
+                    )}
                     <select
                       aria-label={`Encoding method ${idx + 1}`}
                       value={rule.method}
@@ -490,13 +546,11 @@ export function PlanEditor({
             <button
               type="button"
               onClick={() => {
-                const nextIndex = trainingPlan.selectedModels.length + 1;
                 const defaultAlgo = algorithmOptions[0].value;
                 setTrainingPlan((prev) => ({
                   selectedModels: [
                     ...prev.selectedModels,
                     {
-                      model_id: `${defaultAlgo.split("_")[0]}_${nextIndex}`,
                       algorithm: defaultAlgo,
                       hyperparameters: {},
                     },
@@ -517,28 +571,7 @@ export function PlanEditor({
                 key={idx}
                 className="rounded-lg border border-line bg-surface p-3 space-y-2.5"
               >
-                <div className="grid gap-2 sm:grid-cols-[160px_1fr_auto]">
-                  <div>
-                    <label
-                      htmlFor={`model-id-${idx}`}
-                      className="block text-[11px] font-medium text-muted"
-                    >
-                      Model ID
-                    </label>
-                    <input
-                      id={`model-id-${idx}`}
-                      type="text"
-                      value={model.model_id}
-                      onChange={(e) =>
-                        setTrainingPlan((prev) => ({
-                          selectedModels: prev.selectedModels.map((m, i) =>
-                            i === idx ? { ...m, model_id: e.target.value } : m
-                          ),
-                        }))
-                      }
-                      className="mt-1 w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
-                  </div>
+                <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <div>
                     <label
                       htmlFor={`model-algo-${idx}`}
@@ -568,7 +601,7 @@ export function PlanEditor({
                   <div className="flex items-end">
                     <button
                       type="button"
-                      aria-label={`Remove model ${model.model_id || idx + 1}`}
+                      aria-label={`Remove candidate model ${idx + 1}`}
                       onClick={() => {
                         setTrainingPlan((prev) => ({
                           selectedModels: prev.selectedModels.filter((_, i) => i !== idx),

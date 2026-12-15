@@ -125,7 +125,7 @@ function buildWorkflowStages(
 
     if (approvedStages.has("training")) {
       stateMap.training = { status: "done", progress: 100 };
-      if (run.qa_results_ref || run.release_status === "REJECTED") {
+      if (run.has_qa_report || run.release_status === "REJECTED") {
         stateMap.qa = { status: "done", progress: 100 };
         stateMap.gate = { status: "failed", progress: 100 };
         stateMap.release = { status: "failed", progress: 0 };

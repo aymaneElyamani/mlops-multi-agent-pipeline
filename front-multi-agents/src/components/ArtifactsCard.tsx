@@ -1,11 +1,22 @@
 import { useState } from "react";
-import { Check, Copy, Download, FileCode2, FileJson, PackageCheck } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FileCode2,
+  FileJson,
+  Link2,
+  PackageCheck,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import type { ArtifactDownload } from "../types/api";
 
 interface ArtifactsCardProps {
+  runId: string;
   artifacts: ArtifactDownload[];
   target: string | null;
+  onOpenLiveApp: (runId: string) => void;
   onError: (message: string) => void;
 }
 
@@ -21,9 +32,26 @@ predictions = pipeline.predict(pd.DataFrame([
 ]))
 print(predictions)`;
 
-export function ArtifactsCard({ artifacts, target, onError }: ArtifactsCardProps) {
+export function ArtifactsCard({
+  runId,
+  artifacts,
+  target,
+  onOpenLiveApp,
+  onError,
+}: ArtifactsCardProps) {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const shareUrl = `${window.location.origin}/s/${runId}`;
+
+  async function handleCopyShareLink() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {}
+  }
 
   async function handleDownload(artifact: ArtifactDownload) {
     setDownloading(artifact.name);
@@ -63,6 +91,41 @@ export function ArtifactsCard({ artifacts, target, onError }: ArtifactsCardProps
         <span className="rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success">
           v1.0.0 verified
         </span>
+      </div>
+
+      {/* Live Deployed Model Link Banner */}
+      <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-line bg-canvas p-3.5 sm:flex-row sm:items-center">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-ink">Live Model Playground & API</div>
+          <div className="mt-0.5 truncate font-mono text-[11px] text-muted">{shareUrl}</div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyShareLink()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-subtle"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                <span className="text-success">Copied</span>
+              </>
+            ) : (
+              <>
+                <Link2 className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                <span>Copy link</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenLiveApp(runId)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Open live app</span>
+          </button>
+        </div>
       </div>
 
       {/* Downloadable artifacts */}

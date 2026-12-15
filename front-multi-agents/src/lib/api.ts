@@ -4,6 +4,8 @@ import type {
   Dataset,
   PipelineRunResponse,
   PipelineRunSummary,
+  PredictionResponse,
+  ServedModelInfo,
   User,
 } from "../types/api";
 
@@ -166,6 +168,21 @@ export const api = {
   deleteRun(runId: string): Promise<void> {
     return request<void>(`/pipeline/runs/${encodeURIComponent(runId)}`, {
       method: "DELETE",
+    });
+  },
+
+  // Public model serving endpoints (no login required)
+  getServedModel(runId: string): Promise<ServedModelInfo> {
+    return request<ServedModelInfo>(`/serve/${encodeURIComponent(runId)}`);
+  },
+
+  predictServedModel(
+    runId: string,
+    inputs: Record<string, unknown>
+  ): Promise<PredictionResponse> {
+    return request<PredictionResponse>(`/serve/${encodeURIComponent(runId)}/predict`, {
+      method: "POST",
+      body: JSON.stringify({ inputs }),
     });
   },
 

@@ -46,10 +46,6 @@ export function formatShortDateTime(iso: string | null | undefined): string {
   return `${day}, ${time}`;
 }
 
-export function formatPipelineCode(runId: string): string {
-  return `PL-${runId.slice(0, 4).toUpperCase()}`;
-}
-
 export function formatMetricValue(value: unknown): string {
   if (value === null || value === undefined) return "N/A";
   if (typeof value === "number") {
@@ -70,14 +66,6 @@ export function formatMetricLabel(key: string): string {
     .replace(/\brmse\b/i, "RMSE")
     .replace(/\bf1\b/i, "F1")
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
-}
-
-export function datasetDisplayName(datasetRef: string | null | undefined): string {
-  if (!datasetRef) return "Unknown dataset";
-  const parts = datasetRef.split("/");
-  const last = parts[parts.length - 1] || datasetRef;
-  // Strip UUID prefix added during upload (e.g., "<uuid>_houses.csv" -> "houses.csv").
-  return last.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_/i, "");
 }
 
 export const STATUS_META: Record<

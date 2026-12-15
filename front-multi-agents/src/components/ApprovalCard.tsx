@@ -42,7 +42,6 @@ export function ApprovalCard({ pending, busy, onDecision }: ApprovalCardProps) {
     : [];
   const selectedModels = Array.isArray(pending.proposed_plan.selectedModels)
     ? (pending.proposed_plan.selectedModels as Array<{
-        model_id: string;
         algorithm: string;
         hyperparameters?: Record<string, unknown>;
       }>)
@@ -175,9 +174,6 @@ export function ApprovalCard({ pending, busy, onDecision }: ApprovalCardProps) {
             <thead className="border-b border-line bg-subtle/60 text-[11px] uppercase tracking-wider text-muted">
               <tr>
                 <th scope="col" className="px-3.5 py-2.5 font-semibold">
-                  Model ID
-                </th>
-                <th scope="col" className="px-3.5 py-2.5 font-semibold">
                   Algorithm
                 </th>
                 <th scope="col" className="px-3.5 py-2.5 font-semibold">
@@ -186,14 +182,11 @@ export function ApprovalCard({ pending, busy, onDecision }: ApprovalCardProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {selectedModels.map((model) => {
+              {selectedModels.map((model, idx) => {
                 const params = Object.entries(model.hyperparameters ?? {});
                 return (
-                  <tr key={model.model_id} className="bg-surface">
-                    <td className="px-3.5 py-2.5 font-mono font-medium text-ink">
-                      {model.model_id}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-ink-secondary">
+                  <tr key={`${model.algorithm}-${idx}`} className="bg-surface">
+                    <td className="px-3.5 py-2.5 font-medium text-ink">
                       {ALGORITHM_LABELS[model.algorithm] ?? model.algorithm}
                     </td>
                     <td className="px-3.5 py-2.5 font-mono text-muted">
@@ -216,8 +209,10 @@ export function ApprovalCard({ pending, busy, onDecision }: ApprovalCardProps) {
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Selected Winner
               </div>
-              <div className="mt-1 font-mono text-sm font-semibold text-ink">
-                {releasePlan.selected_model_id ?? "Unknown"}
+              <div className="mt-1 text-sm font-semibold text-ink">
+                {releasePlan.algorithm
+                  ? (ALGORITHM_LABELS[releasePlan.algorithm] ?? releasePlan.algorithm)
+                  : "Best validated model"}
               </div>
               {releasePlan.selection_metric && (
                 <div className="mt-1 text-xs text-muted">

@@ -7,9 +7,9 @@ import { DashboardView } from "./components/DashboardView";
 import { DatasetsView } from "./components/DatasetsView";
 import { ModelsView } from "./components/ModelsView";
 import { NewPipelineView } from "./components/NewPipelineView";
+import { PublicModelView } from "./components/PublicModelView";
 import { Sidebar, type NavSection } from "./components/Sidebar";
 import { api, ApiError, getStoredToken, setStoredToken } from "./lib/api";
-import { formatPipelineCode } from "./lib/format";
 import { applyThemeMeta, getResolvedTheme, toggleTheme, type ResolvedTheme } from "./lib/theme";
 import type {
   ApprovalRequestPayload,
@@ -25,7 +25,13 @@ type DeleteTarget =
   | { kind: "dataset"; item: Dataset }
   | null;
 
+function parseSharedRunId(): string | null {
+  const match = window.location.pathname.match(/^\/s\/([A-Za-z0-9_-]+)\/?$/);
+  return match ? match[1] : null;
+}
+
 export function App() {
+  const [sharedRunId, setSharedRunId] = useState<string | null>(() => parseSharedRunId());
   const [theme, setTheme] = useState<ResolvedTheme>(() => getResolvedTheme());
   const [user, setUser] = useState<User | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
@@ -53,6 +59,24 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // Sync browser back/forward navigation for /s/:runId shared links.
+  useEffect(() => {
+    const onPopState = () => setSharedRunId(parseSharedRunId());
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function openLiveModelApp(runId: string) {
+    const nextUrl = `/s/${encodeURIComponent(runId)}`;
+    window.history.pushState({}, "", nextUrl);
+    setSharedRunId(runId);
+  }
+
+  function closeLiveModelApp() {
+    window.history.pushState({}, "", "/");
+    setSharedRunId(null);
+  }
+
   // Keep color scheme synced across tabs and OS changes.
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -77,7 +101,7 @@ export function App() {
     if (!user) {
       document.title = "Sign In | FlowForge";
     } else if (activeRun) {
-      document.title = `${formatPipelineCode(activeRun.run_id)} | FlowForge`;
+      document.title = `${activeRun.title || "Pipeline"} | FlowForge`;
     } else if (section === "dashboard") {
       document.title = "Dashboard | FlowForge";
     } else if (section === "datasets") {
@@ -243,6 +267,18 @@ export function App() {
     }
   }
 
+  // Public shared model playground (/s/:runId) works without signing in.
+  if (sharedRunId) {
+    return (
+      <PublicModelView
+        runId={sharedRunId}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenWorkspace={closeLiveModelApp}
+      />
+    );
+  }
+
   if (bootstrapping) {
     return (
       <div className="flex h-full items-center justify-center bg-canvas text-muted">
@@ -267,7 +303,7 @@ export function App() {
     ? runs.find((r) => r.run_id === activeRun.run_id) ?? {
         run_id: activeRun.run_id,
         title: activeRun.title || "Pipeline",
-        dataset_ref: activeRun.dataset_ref || "",
+        dataset_name: activeRun.dataset_name || "",
         objective: activeRun.objective || "",
         status: activeRun.status,
         target: activeRun.target,
@@ -294,7 +330,7 @@ export function App() {
         : section === "models"
           ? "Models"
           : activeRun
-            ? formatPipelineCode(activeRun.run_id)
+            ? activeRun.title || "Pipeline"
             : "New ML Pipeline";
 
   return (
@@ -410,6 +446,7 @@ export function App() {
               onDecision={(payload) => void handleDecision(payload)}
               onSendMessage={handleSendMessage}
               onUploadDataset={handleUploadDataset}
+              onOpenLiveApp={openLiveModelApp}
               onRequestDelete={() => {
                 if (activeRunSummary) {
                   setDeleteTarget({ kind: "run", item: activeRunSummary });
@@ -440,6 +477,7 @@ export function App() {
             <ModelsView
               runs={runs}
               onSelectRun={(runId) => void handleSelectRun(runId)}
+              onOpenLiveApp={openLiveModelApp}
               onNewPipeline={() => setSection("pipelines")}
               onError={(msg) => showToast("error", msg)}
             />
@@ -485,7 +523,7 @@ export function App() {
         }
         description={
           deleteTarget?.kind === "run"
-            ? `This removes "${deleteTarget.item.title || formatPipelineCode(deleteTarget.item.run_id)}" and its saved artifacts.`
+            ? `This removes "${deleteTarget.item.title || deleteTarget.item.objective}" and its saved artifacts.`
             : deleteTarget?.kind === "dataset"
               ? `This permanently deletes "${deleteTarget.item.filename}" from storage.`
               : ""

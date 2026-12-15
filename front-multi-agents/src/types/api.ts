@@ -1,5 +1,4 @@
 export interface User {
-  id: number;
   username: string;
   created_at: string;
 }
@@ -13,7 +12,6 @@ export interface AuthTokenResponse {
 export interface Dataset {
   id: string;
   filename: string;
-  dataset_ref: string;
   size_bytes: number;
   created_at: string;
 }
@@ -35,7 +33,6 @@ export interface DataPreparationPlan {
 }
 
 export interface SelectedModelConfig {
-  model_id: string;
   algorithm: string;
   hyperparameters: Record<string, unknown>;
 }
@@ -45,7 +42,7 @@ export interface TrainingPlan {
 }
 
 export interface ReleaseProposedPlan {
-  selected_model_id?: string;
+  algorithm?: string | null;
   selection_metric?: string;
   selection_score?: number;
   test_metrics?: Record<string, number | null>;
@@ -63,7 +60,6 @@ export interface AnalysisSummary {
 
 export interface PendingApproval {
   stage: "data" | "training" | "release" | string;
-  tool: string;
   target: string | null;
   task_type: "regression" | "classification" | string | null;
   proposed_plan: Record<string, unknown>;
@@ -72,9 +68,7 @@ export interface PendingApproval {
 }
 
 export interface ApprovalHistoryItem {
-  id: number;
   stage: string;
-  tool: string;
   decision: string;
   created_at: string;
 }
@@ -88,7 +82,7 @@ export interface ArtifactDownload {
 export interface PipelineRunSummary {
   run_id: string;
   title: string;
-  dataset_ref: string;
+  dataset_name: string;
   objective: string;
   status: string;
   target: string | null;
@@ -105,7 +99,7 @@ export interface ChatMessage {
 export interface PipelineRunResponse {
   run_id: string;
   title: string | null;
-  dataset_ref: string | null;
+  dataset_name: string | null;
   objective: string | null;
   status: string;
   assistant_message: string | null;
@@ -115,10 +109,8 @@ export interface PipelineRunResponse {
   pending_approval: PendingApproval | null;
   approvals: ApprovalHistoryItem[];
   artifacts: ArtifactDownload[];
-  qa_results_ref: string | null;
+  has_qa_report?: boolean;
   release_status: string | null;
-  release_package_ref: string | null;
-  release_metadata_ref: string | null;
   error: string | null;
   created_at: string | null;
   updated_at: string | null;
@@ -128,4 +120,34 @@ export interface ApprovalRequestPayload {
   decision: "approve" | "edit" | "reject";
   plan?: Record<string, unknown>;
   feedback?: string;
+}
+
+export interface InputFeatureSchema {
+  name: string;
+  type: "numeric" | "categorical";
+  options: string[];
+  example: string | number | null;
+  min: number | null;
+  max: number | null;
+}
+
+export interface ServedModelInfo {
+  run_id: string;
+  title: string;
+  version: string;
+  task_type: string | null;
+  target: string | null;
+  algorithm: string | null;
+  test_metrics: Record<string, number | null>;
+  input_schema: InputFeatureSchema[];
+  predict_url: string;
+  released_at: string | null;
+}
+
+export interface PredictionResponse {
+  target: string | null;
+  task_type: string | null;
+  prediction: string | number | null;
+  predictions: Array<string | number | null>;
+  probabilities: Array<Record<string, number>> | null;
 }

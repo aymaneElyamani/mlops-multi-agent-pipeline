@@ -124,9 +124,7 @@ export function DatasetsView({
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                       <span>{formatBytes(ds.size_bytes)}</span>
                       <span>{formatShortDateTime(ds.created_at)}</span>
-                      <span className="hidden truncate font-mono text-[11px] sm:inline">
-                        {ds.dataset_ref}
-                      </span>
+                      <span>Private dataset</span>
                     </div>
                   </div>
                 </div>
