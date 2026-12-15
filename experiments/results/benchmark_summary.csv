@@ -1,0 +1,9 @@
+scenario_id,dataset,approach,status,selected_algorithm,primary_metric,validation_score,test_primary_score,test_r2_or_accuracy,total_duration_sec,llm_calls,total_tokens,human_gates,clarification_requested,error
+regression_mixed,scenario_regression_mixed.csv,non_agentic,RELEASE_READY,linear_regression,mean_absolute_error,11642.6919,12235.8097,0.9793,0.1229,0,0,0,False,
+regression_mixed,scenario_regression_mixed.csv,agentic,RELEASE_READY,linear_regression,mean_absolute_error,11642.6919,12235.8097,0.9793,59.1509,12,16941,3,False,
+classification_binary,scenario_classification_binary.csv,non_agentic,RELEASE_READY,logistic_regression,f1,0.7393,0.7194,0.7632,0.0801,0,0,0,False,
+classification_binary,scenario_classification_binary.csv,agentic,RELEASE_READY,logistic_regression,f1,0.7393,0.7194,0.7632,85.3729,12,16396,3,False,
+high_missing_edge,scenario_high_missing_edge.csv,non_agentic,RELEASE_READY,linear_regression,mean_absolute_error,6.7158,6.2294,0.8228,0.0561,0,0,0,False,
+high_missing_edge,scenario_high_missing_edge.csv,agentic,RELEASE_READY,linear_regression,mean_absolute_error,6.7158,6.2294,0.8228,77.5321,12,16330,3,False,
+ambiguous_mismatch,scenario_numeric_only_clean.csv,non_agentic,FAILED,-,-,,,,0.0,0,0,0,False,Classic pipeline requires explicit target and task_type configuration.
+ambiguous_mismatch,scenario_numeric_only_clean.csv,agentic,NEEDS_INPUT,-,-,,,,12.8862,2,1576,0,True,
