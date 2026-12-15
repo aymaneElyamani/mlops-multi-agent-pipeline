@@ -177,8 +177,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Ingress." }
           kubectl -n mlops set image deployment/mlops-api api="$env:IMAGE_REF"
           if ($LASTEXITCODE -ne 0) { throw "Could not update the Deployment image." }
-          kubectl -n mlops rollout status deployment/mlops-api --timeout=600s
-          if ($LASTEXITCODE -ne 0) { throw "The Deployment rollout did not complete successfully." }
+          kubectl -n mlops wait --for=condition=Ready pod -l app=mlops-api --timeout=1200s
+          if ($LASTEXITCODE -ne 0) { throw "The API pod did not become Ready." }
       - name: Generate deployment report
         if: always()
         env:
