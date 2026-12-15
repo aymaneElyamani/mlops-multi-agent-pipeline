@@ -122,7 +122,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not generate the GHCR pull secret." }
           $registrySecret | kubectl apply -f -
           if ($LASTEXITCODE -ne 0) { throw "Could not apply the GHCR pull secret." }
-          $databaseUrl = "postgresql://mlops:$($env:K8S_POSTGRES_PASSWORD)@postgres.mlops.svc.cluster.local:5432/mlops"
+          $encodedPgPassword = [System.Uri]::EscapeDataString($env:K8S_POSTGRES_PASSWORD)
+          $databaseUrl = "postgresql://mlops:$($encodedPgPassword)@postgres.mlops.svc.cluster.local:5432/mlops"
           $apiSecret = kubectl -n mlops create secret generic mlops-api-secrets `
             "--from-literal=GROQ_API_KEY=$env:K8S_GROQ_API_KEY" `
             "--from-literal=JWT_SECRET_KEY=$env:K8S_JWT_SECRET_KEY" `
@@ -155,11 +156,11 @@ jobs:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
         shell: powershell
         run: |
-          kubectl -n mlops wait --for=condition=Ready pod -l app=postgres --timeout=300s
-          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL pod did not become Ready." }
-          kubectl -n mlops wait --for=condition=Ready pod -l app=minio --timeout=300s
-          if ($LASTEXITCODE -ne 0) { throw "MinIO pod did not become Ready." }
-          $postgresPod = kubectl -n mlops get pods -l app=postgres -o jsonpath='{.items[0].metadata.name}'
+          kubectl -n mlops rollout status deployment/postgres --timeout=300s
+          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL deployment did not become Ready." }
+          kubectl -n mlops rollout status deployment/minio --timeout=300s
+          if ($LASTEXITCODE -ne 0) { throw "MinIO deployment did not become Ready." }
+          $postgresPod = kubectl -n mlops get pods -l app=postgres --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}'
           if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($postgresPod)) {
             throw "Could not find the ready PostgreSQL pod."
           }
@@ -169,16 +170,28 @@ jobs:
             kubectl -n mlops exec $postgresPod -- psql -U mlops -d template1 -c "CREATE DATABASE mlops OWNER mlops"
             if ($LASTEXITCODE -ne 0) { throw "Could not create the application database." }
           }
-          kubectl apply -f server-multi-agents/deploy/k8s/deployment.yaml
+          kubectl -n mlops exec $postgresPod -- sh -c 'grep -q 0.0.0.0/0 $PGDATA/pg_hba.conf || grep -qE ^host[[:space:]]+all[[:space:]]+all[[:space:]]+all $PGDATA/pg_hba.conf || printf host\\tall\\tall\\t0.0.0.0/0\\tscram-sha-256\\n >> $PGDATA/pg_hba.conf'
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify PostgreSQL pg_hba.conf." }
+          kubectl -n mlops exec $postgresPod -- psql -U mlops -d postgres -c "SELECT pg_reload_conf();"
+          if ($LASTEXITCODE -ne 0) { throw "Could not reload PostgreSQL configuration." }
+          $deploymentManifest = (Get-Content -Raw server-multi-agents/deploy/k8s/deployment.yaml) -replace 'image:\s+ghcr\.io/\S+', "image: $env:IMAGE_REF"
+          if ($deploymentManifest -notmatch [regex]::Escape($env:IMAGE_REF)) {
+            throw "Could not substitute the API Deployment image reference."
+          }
+          $deploymentManifest | kubectl apply -f -
           if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Deployment." }
           kubectl apply -f server-multi-agents/deploy/k8s/service.yaml
           if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Service." }
           kubectl apply -f server-multi-agents/deploy/k8s/ingress.yaml
           if ($LASTEXITCODE -ne 0) { throw "Could not apply the API Ingress." }
-          kubectl -n mlops set image deployment/mlops-api api="$env:IMAGE_REF"
-          if ($LASTEXITCODE -ne 0) { throw "Could not update the Deployment image." }
-          kubectl -n mlops wait --for=condition=Ready pod -l app=mlops-api --timeout=1200s
-          if ($LASTEXITCODE -ne 0) { throw "The API pod did not become Ready." }
+          kubectl -n mlops rollout status deployment/mlops-api --timeout=600s
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "=== mlops-api rollout failed; collecting diagnostics ==="
+            kubectl -n mlops get pods -o wide
+            kubectl -n mlops describe pod -l app=mlops-api
+            kubectl -n mlops logs -l app=mlops-api --tail=50 --all-containers=true
+            throw "The API Deployment did not complete rollout."
+          }
       - name: Generate deployment report
         if: always()
         env:
