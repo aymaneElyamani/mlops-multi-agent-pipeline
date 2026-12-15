@@ -1,0 +1,291 @@
+{
+  "scenarios": [
+    {
+      "id": "regression_mixed",
+      "label": "Régression mixte\n(NaN + cat.)",
+      "csv": "scenario_regression_mixed.csv",
+      "objective": "Predict the house price based on property features.",
+      "display_metric": "r2_score",
+      "display_metric_label": "R² (test)",
+      "classic": {
+        "scenario_id": "regression_mixed",
+        "dataset_name": "scenario_regression_mixed.csv",
+        "approach": "non_agentic",
+        "status": "RELEASE_READY",
+        "task_type": "regression",
+        "target": "price",
+        "selected_algorithm": "linear_regression",
+        "primary_metric": "mean_absolute_error",
+        "validation_score": 11642.6919,
+        "test_metrics": {
+          "mean_absolute_error": 12235.8097,
+          "root_mean_squared_error": 17442.4673,
+          "r2_score": 0.9793
+        },
+        "total_duration_sec": 0.1229,
+        "llm_calls": 0,
+        "total_tokens": 0,
+        "human_gates": 0,
+        "error": null
+      },
+      "agentic": {
+        "scenario_id": "regression_mixed",
+        "dataset_name": "scenario_regression_mixed.csv",
+        "approach": "agentic",
+        "status": "RELEASE_READY",
+        "task_type": "regression",
+        "target": "price",
+        "selected_algorithm": "linear_regression",
+        "primary_metric": "mean_absolute_error",
+        "validation_score": 11642.6919,
+        "test_metrics": {
+          "mean_absolute_error": 12235.8097,
+          "root_mean_squared_error": 17442.4673,
+          "r2_score": 0.9793
+        },
+        "total_duration_sec": 59.1509,
+        "stage_durations_sec": {
+          "data_analysis": 3.0293,
+          "data_cleaning_to_training_plan": 1.2162,
+          "training_and_qa": 54.8698,
+          "release_packaging": 0.0348
+        },
+        "llm_calls": 12,
+        "prompt_tokens": 15477,
+        "completion_tokens": 1464,
+        "total_tokens": 16941,
+        "human_gates": 3,
+        "clarification_requested": false,
+        "error": null
+      }
+    },
+    {
+      "id": "classification_binary",
+      "label": "Classification\nbinaire (Churn)",
+      "csv": "scenario_classification_binary.csv",
+      "objective": "Classify customer churn (Yes or No) from account and contract features.",
+      "display_metric": "f1",
+      "display_metric_label": "Macro F1 (test)",
+      "classic": {
+        "scenario_id": "classification_binary",
+        "dataset_name": "scenario_classification_binary.csv",
+        "approach": "non_agentic",
+        "status": "RELEASE_READY",
+        "task_type": "classification",
+        "target": "churn",
+        "selected_algorithm": "logistic_regression",
+        "primary_metric": "f1",
+        "validation_score": 0.7393,
+        "test_metrics": {
+          "accuracy": 0.7632,
+          "precision": 0.7429,
+          "recall": 0.7092,
+          "f1": 0.7194
+        },
+        "total_duration_sec": 0.0801,
+        "llm_calls": 0,
+        "total_tokens": 0,
+        "human_gates": 0,
+        "error": null
+      },
+      "agentic": {
+        "scenario_id": "classification_binary",
+        "dataset_name": "scenario_classification_binary.csv",
+        "approach": "agentic",
+        "status": "RELEASE_READY",
+        "task_type": "classification",
+        "target": "churn",
+        "selected_algorithm": "logistic_regression",
+        "primary_metric": "f1",
+        "validation_score": 0.7393,
+        "test_metrics": {
+          "accuracy": 0.7632,
+          "precision": 0.7429,
+          "recall": 0.7092,
+          "f1": 0.7194
+        },
+        "total_duration_sec": 85.3729,
+        "stage_durations_sec": {
+          "data_analysis": 10.4161,
+          "data_cleaning_to_training_plan": 19.2332,
+          "training_and_qa": 55.6928,
+          "release_packaging": 0.0299
+        },
+        "llm_calls": 12,
+        "prompt_tokens": 14787,
+        "completion_tokens": 1609,
+        "total_tokens": 16396,
+        "human_gates": 3,
+        "clarification_requested": false,
+        "error": null
+      }
+    },
+    {
+      "id": "high_missing_edge",
+      "label": "Cas limite\n(~25% NaN + rare)",
+      "csv": "scenario_high_missing_edge.csv",
+      "objective": "Predict sensor yield_score from sensor measurements and station status.",
+      "display_metric": "r2_score",
+      "display_metric_label": "R² (test)",
+      "classic": {
+        "scenario_id": "high_missing_edge",
+        "dataset_name": "scenario_high_missing_edge.csv",
+        "approach": "non_agentic",
+        "status": "RELEASE_READY",
+        "task_type": "regression",
+        "target": "yield_score",
+        "selected_algorithm": "linear_regression",
+        "primary_metric": "mean_absolute_error",
+        "validation_score": 6.7158,
+        "test_metrics": {
+          "mean_absolute_error": 6.2294,
+          "root_mean_squared_error": 8.7062,
+          "r2_score": 0.8228
+        },
+        "total_duration_sec": 0.0561,
+        "llm_calls": 0,
+        "total_tokens": 0,
+        "human_gates": 0,
+        "error": null
+      },
+      "agentic": {
+        "scenario_id": "high_missing_edge",
+        "dataset_name": "scenario_high_missing_edge.csv",
+        "approach": "agentic",
+        "status": "RELEASE_READY",
+        "task_type": "regression",
+        "target": "yield_score",
+        "selected_algorithm": "linear_regression",
+        "primary_metric": "mean_absolute_error",
+        "validation_score": 6.7158,
+        "test_metrics": {
+          "mean_absolute_error": 6.2294,
+          "root_mean_squared_error": 8.7062,
+          "r2_score": 0.8228
+        },
+        "total_duration_sec": 77.5321,
+        "stage_durations_sec": {
+          "data_analysis": 14.7608,
+          "data_cleaning_to_training_plan": 13.3333,
+          "training_and_qa": 49.4124,
+          "release_packaging": 0.0244
+        },
+        "llm_calls": 12,
+        "prompt_tokens": 14879,
+        "completion_tokens": 1451,
+        "total_tokens": 16330,
+        "human_gates": 3,
+        "clarification_requested": false,
+        "error": null
+      }
+    },
+    {
+      "id": "ambiguous_mismatch",
+      "label": "Scénario ambigu\n(dataset erroné)",
+      "csv": "scenario_numeric_only_clean.csv",
+      "objective": "Classify customer churn (Yes or No) from this dataset.",
+      "display_metric": null,
+      "display_metric_label": "Gestion d'ambiguïté",
+      "classic": {
+        "scenario_id": "ambiguous_mismatch",
+        "dataset_name": "scenario_numeric_only_clean.csv",
+        "approach": "non_agentic",
+        "status": "FAILED",
+        "task_type": null,
+        "target": null,
+        "selected_algorithm": null,
+        "primary_metric": null,
+        "validation_score": null,
+        "test_metrics": {},
+        "total_duration_sec": 0.0,
+        "llm_calls": 0,
+        "total_tokens": 0,
+        "human_gates": 0,
+        "error": "Classic pipeline requires explicit target and task_type configuration."
+      },
+      "agentic": {
+        "scenario_id": "ambiguous_mismatch",
+        "dataset_name": "scenario_numeric_only_clean.csv",
+        "approach": "agentic",
+        "status": "NEEDS_INPUT",
+        "task_type": null,
+        "target": null,
+        "selected_algorithm": null,
+        "primary_metric": null,
+        "validation_score": null,
+        "test_metrics": {},
+        "total_duration_sec": 12.8862,
+        "stage_durations_sec": {
+          "data_analysis": 12.8843
+        },
+        "llm_calls": 2,
+        "prompt_tokens": 1088,
+        "completion_tokens": 488,
+        "total_tokens": 1576,
+        "human_gates": 0,
+        "clarification_requested": true,
+        "error": null
+      }
+    }
+  ],
+  "repeatability": {
+    "classic": [
+      {
+        "run": 1,
+        "status": "RELEASE_READY",
+        "algorithm": "linear_regression",
+        "test_mae": 12235.8097,
+        "test_r2": 0.9793,
+        "duration_sec": 0.0572
+      },
+      {
+        "run": 2,
+        "status": "RELEASE_READY",
+        "algorithm": "linear_regression",
+        "test_mae": 12235.8097,
+        "test_r2": 0.9793,
+        "duration_sec": 0.0539
+      },
+      {
+        "run": 3,
+        "status": "RELEASE_READY",
+        "algorithm": "linear_regression",
+        "test_mae": 12235.8097,
+        "test_r2": 0.9793,
+        "duration_sec": 0.0529
+      }
+    ],
+    "agentic": [
+      {
+        "run": 1,
+        "status": "FAILED",
+        "algorithm": null,
+        "test_mae": null,
+        "test_r2": null,
+        "duration_sec": 6.9421,
+        "llm_calls": 2,
+        "total_tokens": 729
+      },
+      {
+        "run": 2,
+        "status": "FAILED",
+        "algorithm": null,
+        "test_mae": null,
+        "test_r2": null,
+        "duration_sec": 0.1608,
+        "llm_calls": 1,
+        "total_tokens": 0
+      },
+      {
+        "run": 3,
+        "status": "FAILED",
+        "algorithm": null,
+        "test_mae": null,
+        "test_r2": null,
+        "duration_sec": 0.146,
+        "llm_calls": 1,
+        "total_tokens": 0
+      }
+    ]
+  }
+}
