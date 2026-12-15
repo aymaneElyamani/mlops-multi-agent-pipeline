@@ -75,6 +75,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-kubectl@v4
+      - name: Start Minikube and refresh kubeconfig
+        shell: powershell
+        run: |
+          if (-not (Get-Command minikube -ErrorAction SilentlyContinue)) {
+            throw "Minikube is not installed or is not available in the runner PATH."
+          }
+          minikube start --profile=minikube --wait=all
+          if ($LASTEXITCODE -ne 0) { throw "Could not start Minikube. Ensure Docker Desktop is running for the runner account." }
+          minikube update-context --profile=minikube
+          if ($LASTEXITCODE -ne 0) { throw "Could not refresh the Minikube kubeconfig." }
       - name: Verify Minikube access
         shell: powershell
         run: |
