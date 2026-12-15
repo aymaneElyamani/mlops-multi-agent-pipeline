@@ -1,36 +1,69 @@
 [[section-deployment-view]]
-== Vue de Déploiement
+== Vue de Déploiement et CI/CD
 
-Le système prend en charge deux modes de déploiement principaux : un environnement de développement complet avec rechargement à chaud (`docker-compose.dev.yml`) et un déploiement Kubernetes (`server-multi-agents/deploy/k8s/`) testé sur Minikube.
+L'architecture de déploiement repose intégralement sur *Kubernetes* (testé sur Minikube via Kustomize dans `server-multi-agents/deploy/k8s/`) et sur une chaîne *CI/CD automatisée* pilotée par *GitHub Actions*, *GitHub Container Registry (GHCR)* et un *runner self-hosted*.
 
-image::7_deployment.png[align="center", width="800"]
+image::7_deployment.png[Architecture de Déploiement Kubernetes et Pipeline CI/CD, align="center", width="820"]
 
-=== Environnement de développement (`docker-compose.dev.yml`)
+=== Architecture de Déploiement Kubernetes
 
-Une seule commande (`docker compose -f docker-compose.dev.yml up --build`) orchestre quatre conteneurs sur un réseau Docker interne :
+Tous les composants applicatifs et d'infrastructure sont isolés dans le namespace dédié `mlops` et déclarés de façon déclarative dans un ensemble Kustomize (`kustomization.yaml`).
 
-[cols="1,1,2" options="header"]
-.Conteneurs de développement
+==== Cartographie des ressources (namespace `mlops`)
+
+[cols="2,2,3" options="header"]
+.Ressources Kubernetes déployées via Kustomize
 |===
-| Service | Port(s) exposés | Rôle et configuration
-| `frontend` | `5173` | Build à partir de `front-multi-agents/Dockerfile.dev` (Node 22 Alpine). Exécute Vite en mode HMR et proxifie `/api/*` vers `http://backend:8000`.
-| `backend` | `8000` | Build à partir de `server-multi-agents/Dockerfile.dev` (Python 3.12 + `uv`). Lance `uvicorn app.api.main:app --reload` avec montage volume de `app/` et `inputs/`.
-| `postgres` | `5432` | Image `postgres:16-alpine` avec healthcheck `pg_isready` et volume nommé `postgres_dev_data`.
-| `minio` | `9000`, `9001` | Image `cgr.dev/chainguard/minio:latest` servant l'API S3 (`:9000`) et la console web (`:9001`), avec volume persistant `minio_dev_data`.
+| Ressource | Fichier / Type | Rôle et configuration détaillée
+| Namespace `mlops` | `namespace.yaml` | Cloisonnement logique de l'ensemble des pods, services, volumes et secrets du pipeline MLOps.
+| ConfigMap `mlops-api-config` | `configmap.yaml` | Variables d'environnement non sensibles : `STORAGE_BACKEND=minio`, `MINIO_ENDPOINT=http://minio.mlops.svc.cluster.local:9000`, `MINIO_BUCKET=mlops-artifacts`, `JWT_EXPIRE_MINUTES=720`, `POSTGRES_DB=mlops`, `POSTGRES_USER=mlops`.
+| Secrets `mlops-api-secrets` & `ghcr-pull-secret` | Secrets Kubernetes (hors Git) | Injectés dynamiquement par le CD : identifiants de registre GHCR (`ghcr-pull-secret`) et clés applicatives (`GROQ_API_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL`, `POSTGRES_PASSWORD`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`).
+| Deployment `mlops-api` | `deployment.yaml` | Exécute l'image Docker multi-stage `ghcr.io/aymaneelyamani/mlops-multi-agent-pipeline` (FastAPI + LangGraph sur le port `8000`). Stratégie `Recreate` adaptée aux volumes `ReadWriteOnce`.
+| Service `mlops-api` | `service.yaml` | Service interne `ClusterIP` exposant le port HTTP `80` vers le port `8000` (`http`) des pods API.
+| Ingress `mlops-api` | `ingress.yaml` | Routage HTTP entrant sur l'hôte `mlops.local` vers le service `mlops-api`, avec annotation `nginx.ingress.kubernetes.io/proxy-body-size: "50m"` pour autoriser l'upload des CSV jusqu'à 50 Mo.
+| Deployment & PVC `postgres` | `postgres.yaml` | Base relationnelle `postgres:16-alpine` sur le port interne `5432` (comptes utilisateurs, runs, historique d'approbations et checkpoints LangGraph), adossée au PVC `postgres-data` (`5 Gi`, `ReadWriteOnce`).
+| Deployment & PVC `minio` | `minio.yaml` | Stockage objet compatible S3 (`cgr.dev/chainguard/minio:latest`) exposant l'API S3 sur `:9000` et la console d'administration sur `:9001`, adossé au PVC `minio-data` (`10 Gi`, `ReadWriteOnce`).
+| Volumes applicatifs | `inputs-pvc.yaml`, `output-pvc.yaml` | Volumes persistants montés dans `/app/inputs` et `/app/output` pour le cache local et les artefacts de run synchronisés avec MinIO, complétés par un volume éphémère `emptyDir` sur `/tmp`.
 |===
 
-=== Environnement Kubernetes (`server-multi-agents/deploy/k8s/`)
+==== Durcissement sécurité, sondes et gestion des ressources
 
-Les manifests Kustomize déploient le backend et ses dépendances dans le namespace dédié `mlops` :
+Le déploiement Kubernetes applique des pratiques de sécurité strictes au niveau des pods et des conteneurs :
 
-[cols="1,2" options="header"]
-.Ressources Kubernetes (namespace `mlops`)
+* *Exécution non-root et système de fichiers en lecture seule* : le pod `mlops-api` s'exécute avec `runAsNonRoot: true`, `UID/GID/fsGroup = 10001`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` et suppression de toutes les capacités Linux (`capabilities.drop: [ALL]`). Le pod `minio` s'exécute également en non-root (`UID/GID/fsGroup = 65532`).
+* *Sondes de disponibilité et de santé* :
+  ** `mlops-api` : `readinessProbe` (délai initial 5 s, période 10 s) et `livenessProbe` (délai initial 15 s, période 20 s) sur `GET /health`.
+  ** `postgres` : exécution périodique de `pg_isready` dans le conteneur.
+  ** `minio` : sondes TCP sur le port `9000`.
+* *Quotas de calcul* : `mlops-api` réserve `250m` CPU / `512 Mi` RAM (`requests`) et est plafonné à `1` CPU / `2 Gi` RAM (`limits`) pour absorber l'entraînement `scikit-learn` sans saturer le nœud.
+
+=== Architecture CI/CD (Intégration et Déploiement Continus)
+
+La livraison logicielle est automatisée par deux workflows GitHub Actions complémentaires : un workflow d'*Intégration Continue* (`CI.yml`) et un workflow de *Déploiement Continu* (`backend-cd.yml`).
+
+==== Intégration Continue (`.github/workflows/CI.yml`)
+
+Déclenchée sur tout `push` ou `pull_request` vers `main` ou `develop` touchant `server-multi-agents/**` ou les workflows (ainsi que manuellement via `workflow_dispatch`), la CI exécute deux jobs séquentiels sur `ubuntu-latest` :
+
+1. *Job `test` (Tests et build Python)* : installe Python 3.12 et `uv`, restaure l'environnement verrouillé (`uv sync --locked --group dev`), lance la suite complète de tests hors-ligne (`uv run pytest`) puis valide l'empaquetage du package (`uv build`).
+2. *Job `build-container` (Validation Docker)* : dépendant de `test`, vérifie la constructibilité complète de `server-multi-agents/Dockerfile` via Docker Buildx sans publication (`push: false`, tag local `mlops-backend:ci`).
+
+==== Déploiement Continu (`.github/workflows/backend-cd.yml`)
+
+Déclenché sur `push` vers la branche `develop` (ou manuellement via `workflow_dispatch`), le pipeline CD enchaîne **trois jobs** avec contrôle de qualité préalable :
+
+[cols="1,2,3" options="header"]
+.Étapes du pipeline de Déploiement Continu (`backend-cd.yml`)
 |===
-| Ressource | Description
-| `configmap.yaml` | Variables non sensibles (`STORAGE_BACKEND=minio`, `MINIO_ENDPOINT=http://minio:9000`, `MINIO_BUCKET=mlops-artifacts`).
-| `Secret mlops-api-secrets` | Secrets créés hors Git (`GROQ_API_KEY`, `DATABASE_URL`, `JWT_SECRET_KEY`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`).
-| `deployment.yaml` | Déploiement non-root (`UID 10001`) de l'image multi-stage `mlops-api`, sondes `readinessProbe` et `livenessProbe` sur `GET /health`, montage des PVCs `pipeline-inputs` et `pipeline-output`.
-| `postgres.yaml` | Déploiement `postgres:16-alpine`, service interne `postgres:5432` et PVC `postgres-data`.
-| `minio.yaml` | Déploiement `cgr.dev/chainguard/minio:latest` (`fsGroup: 65532`), service interne `minio:9000/9001` et PVC `minio-data`.
-| `ingress.yaml` | Exposition HTTP externe vers le service `mlops-api`.
+| Job | Exécuteur (`runs-on`) | Actions exécutées
+| *1. `test`* | `ubuntu-latest` | Ré-exécute les garde-fous qualité (`uv sync --locked --group dev`, `uv run pytest`, `uv build`) avant toute publication d'image.
+| *2. `build-and-push`* | `ubuntu-latest` | Calcule la référence d'image immuable `ghcr.io/<owner>/<repo>:<commit_sha>` et le tag glissant `:develop`, s'authentifie sur GHCR via `GITHUB_TOKEN`, puis construit et publie l'image Docker multi-stage.
+| *3. `deploy-kubernetes`* | `self-hosted` (cluster Minikube cible) | 1. Démarre/vérifie Minikube et actualise le contexte `kubectl`. +
+2. Vérifie l'accès au cluster (`kubectl get nodes`). +
+3. Crée/met à jour le namespace `mlops`, le secret de registre `ghcr-pull-secret` et le secret applicatif `mlops-api-secrets`. +
+4. Applique l'ensemble des manifests Kustomize (`kubectl apply -k server-multi-agents/deploy/k8s`). +
+5. Met à jour l'image du déploiement vers le SHA exact publié (`kubectl -n mlops set image deployment/mlops-api api=<image_ref>`) et attend la réussite du rollout (`rollout status --timeout=600s`). +
+6. Génère un rapport structuré (`reports/deployment-report.json`), l'affiche dans le *GitHub Step Summary* avec l'état des pods/services/PVCs et l'archive comme artefact GitHub Actions.
 |===
+
+NOTE: Chaque déploiement cible un tag Docker immuable lié au SHA du commit (`:$GITHUB_SHA`), garantissant la traçabilité exacte entre le code source versionné, les tests validés en CI et le conteneur actif dans Kubernetes, tout en facilitant un retour arrière rapide (`kubectl -n mlops rollout undo deployment/mlops-api`).

@@ -1,9 +1,9 @@
-// Fichier principal de la documentation d'architecture arc42
+// Fichier principal de la documentation d'architecture
 // =========================================================
 
 include::config.adoc[]
 
-= Pipeline MLOps Multi-Agents, Architecture et API
+= Pipeline MLOps Multi-Agents — Architecture, Déploiement et Évaluation
 Équipe MLOps Multi-Agents;
 :lang: fr
 :toc-title: Table des matières
@@ -30,10 +30,6 @@ ifdef::basebackend-html[]
 </style>
 ++++
 endif::basebackend-html[]
-
-== Avertissement
-
-Cette documentation décrit l'architecture logicielle et l'API REST du projet *mlops-multi-agent-pipeline* selon le modèle standard *arc42*. Tous les diagrammes sont maintenus au format éditable Draw.io (`docs/arc42/diagrams/*.drawio`) et exportés en PNG dans `docs/arc42/img/`.
 
 // Numérotation des sections à partir d'ici
 :numbered:
@@ -63,7 +59,7 @@ include::05_building_block_view.adoc[]
 include::06_runtime_view.adoc[]
 
 <<<<
-// 7. Vue de Déploiement
+// 7. Vue de Déploiement et CI/CD
 include::07_deployment_view.adoc[]
 
 <<<<
@@ -75,22 +71,12 @@ include::08_concepts.adoc[]
 include::09_design_decisions.adoc[]
 
 <<<<
-// 10. Scénarios de Qualité
-include::10_quality_scenarios.adoc[]
+// 10. Étude Comparative : Pipeline Agentique vs Non Agentique
+include::appendix-benchmark.adoc[]
 
-<<<<
-// 11. Risques Techniques et Dette Technique
-include::11_technical_risks.adoc[]
-
-<<<<
-// 12. Glossaire
-include::12_glossary.adoc[]
-
-include::about-arc42.adoc[]
-
-// Annexes
+// Annexe
 // =====================================
 
 <<<<
-// Annexe A : Référence de l'API REST
+// Annexe A : Synthèse de l'API REST
 include::appendix-api.adoc[]
