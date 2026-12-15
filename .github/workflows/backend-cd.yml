@@ -76,12 +76,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: azure/setup-kubectl@v4
       - name: Start Minikube and refresh kubeconfig
+        timeout-minutes: 15
         shell: powershell
         run: |
           if (-not (Get-Command minikube -ErrorAction SilentlyContinue)) {
             throw "Minikube is not installed or is not available in the runner PATH."
           }
-          minikube start --profile=minikube --wait=all
+          minikube start --profile=minikube --driver=docker --wait=apiserver,node_ready --wait-timeout=10m
           if ($LASTEXITCODE -ne 0) { throw "Could not start Minikube. Ensure Docker Desktop is running for the runner account." }
           minikube update-context --profile=minikube
           if ($LASTEXITCODE -ne 0) { throw "Could not refresh the Minikube kubeconfig." }
