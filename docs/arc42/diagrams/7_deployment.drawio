@@ -1,124 +1,166 @@
 <mxfile host="app.diagrams.net" type="device">
   <diagram id="deploy" name="Vue de Déploiement Kubernetes et CI/CD">
-    <mxGraphModel dx="1320" dy="840" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="790" background="#ffffff" math="0" shadow="0">
+    <mxGraphModel dx="1320" dy="840" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1770" pageHeight="1090" background="#ffffff" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="2" value="deployment Architecture de Déploiement Kubernetes &amp; Pipeline CI/CD" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=470;height=28;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontFamily=Helvetica;fontSize=12;fontStyle=1;align=left;spacingLeft=10;sketch=1;curveFitting=1;jiggle=1;" vertex="1" parent="1">
-          <mxGeometry x="16" y="16" width="1268" height="758" as="geometry" />
+        <mxCell id="2" value="deployment — Déploiement Kubernetes et livraison CI/CD" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=470;height=28;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontFamily=Helvetica;fontSize=12;fontStyle=1;align=left;spacingLeft=10;sketch=1;curveFitting=1;jiggle=1;" vertex="1" parent="1">
+          <mxGeometry x="16" y="16" width="1738" height="1058" as="geometry" />
         </mxCell>
-
-        <!-- Top CI/CD Layer -->
-        <mxCell id="3" value="«cloud» GitHub Actions (ubuntu-latest)" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=8;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="45" y="65" width="470" height="190" as="geometry" />
+        <mxCell id="3" value="«cloud» GitHub Actions · ubuntu-latest" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=8;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="45" y="65" width="610" height="200" as="geometry" />
         </mxCell>
-        <mxCell id="4" value="Workflow CI (CI.yml)&lt;br&gt;pytest + uv build&lt;br&gt;Docker validate" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="70" y="125" width="190" height="95" as="geometry" />
+        <mxCell id="4" value="CI.yml&lt;br&gt;pytest + uv build | npm run build&lt;br&gt;Validation des 2 images Docker" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="65" y="120" width="225" height="115" as="geometry" />
         </mxCell>
-        <mxCell id="5" value="Workflow CD (backend-cd.yml)&lt;br&gt;test + build-and-push&lt;br&gt;tags :sha &amp; :develop" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="295" y="125" width="195" height="95" as="geometry" />
+        <mxCell id="5" value="CD.yml · develop&lt;br&gt;Appel CI → build-and-push&lt;br&gt;2 images amd64 / arm64" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="355" y="120" width="275" height="115" as="geometry" />
         </mxCell>
-
-        <mxCell id="6" value="«registry»&lt;br&gt;GitHub Container&lt;br&gt;Registry (GHCR)&lt;br&gt;ghcr.io/...:sha" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=10;fillColor=#ffffff;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="585" y="95" width="205" height="130" as="geometry" />
+        <mxCell id="6" value="«registry» GHCR&lt;br&gt;Backend : &amp;lt;owner&amp;gt;/&amp;lt;repo&amp;gt;&lt;br&gt;Frontend : &amp;lt;repo&amp;gt;-frontend&lt;br&gt;Tags : commit SHA et develop" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=10;fillColor=#ffffff;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="715" y="100" width="280" height="140" as="geometry" />
         </mxCell>
-
-        <mxCell id="7" value="«runner» Self-Hosted Runner" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=8;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="860" y="65" width="390" height="190" as="geometry" />
+        <mxCell id="7" value="«runner» Self-hosted · macOS / ARM64" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=8;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1055" y="65" width="390" height="200" as="geometry" />
         </mxCell>
-        <mxCell id="8" value="Job deploy-kubernetes&lt;br&gt;1. minikube context + kubectl&lt;br&gt;2. Secrets (GHCR + API)&lt;br&gt;3. kubectl apply -k + set image&lt;br&gt;4. rollout status + rapport CD" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="890" y="120" width="330" height="108" as="geometry" />
+        <mxCell id="8" value="deploy-minikube.sh&lt;br&gt;Secrets → rendu Kustomize&lt;br&gt;Substitution des 2 images SHA → apply&lt;br&gt;Attente des rollouts → rapport JSON" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="115" width="340" height="125" as="geometry" />
         </mxCell>
-
-        <!-- Bottom Kubernetes Cluster Layer -->
-        <mxCell id="9" value="«device»&lt;br&gt;Navigateur / Client&lt;br&gt;(UI &amp; /serve API)" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=10;fillColor=#ffffff;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="45" y="455" width="165" height="110" as="geometry" />
+        <mxCell id="9" value="«device» Navigateur / Client&lt;br&gt;UI et /api/*&lt;br&gt;Swagger /docs" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=10;fillColor=#ffffff;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="40" y="425" width="175" height="110" as="geometry" />
         </mxCell>
-
-        <mxCell id="10" value="«cluster» Kubernetes / Minikube (namespace: mlops)" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=8;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="265" y="315" width="765" height="440" as="geometry" />
+        <mxCell id="10" value="«cluster» Kubernetes / Minikube · namespace mlops · 1 replica par Deployment" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=8;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="255" y="340" width="1185" height="680" as="geometry" />
         </mxCell>
-
-        <mxCell id="11" value="Ingress mlops-api&lt;br&gt;host: mlops.local&lt;br&gt;proxy-body: 50m" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="290" y="480" width="160" height="90" as="geometry" />
+        <mxCell id="11" value="Ingress mlops-api&lt;br&gt;mlops.local&lt;br&gt;Corps : 50m · timeout : 3600s" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="285" y="430" width="245" height="100" as="geometry" />
         </mxCell>
-
-        <mxCell id="12" value="Service ClusterIP&lt;br&gt;mlops-api (:80 → :8000)" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="290" y="620" width="160" height="72" as="geometry" />
+        <mxCell id="12" value="Service mlops-api&lt;br&gt;ClusterIP :80 → :8000" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="895" y="440" width="245" height="80" as="geometry" />
         </mxCell>
-
-        <mxCell id="13" value="Deployment mlops-api&lt;br&gt;FastAPI + LangGraph (:8000)&lt;br&gt;non-root UID 10001 · RO-FS&lt;br&gt;Probes /health · 2Gi RAM" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="505" y="475" width="235" height="110" as="geometry" />
+        <mxCell id="13" value="Deployment mlops-api&lt;br&gt;FastAPI + LangGraph :8000&lt;br&gt;Pipeline et inférence /serve&lt;br&gt;UID 10001 · RO-FS · /health" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="895" y="630" width="245" height="125" as="geometry" />
         </mxCell>
-
-        <mxCell id="14" value="ConfigMap mlops-api-config&lt;br&gt;Secrets mlops-api-secrets&lt;br&gt;&amp; ghcr-pull-secret" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.3;fontSize=10;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="505" y="382" width="235" height="62" as="geometry" />
+        <mxCell id="14" value="ConfigMap mlops-api-config&lt;br&gt;Secret mlops-api-secrets&lt;br&gt;ghcr-pull-secret : API et frontend" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.3;fontSize=10;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="575" y="850" width="270" height="100" as="geometry" />
         </mxCell>
-
-        <mxCell id="15" value="PVCs pipeline-inputs&lt;br&gt;&amp; pipeline-output + /tmp" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="505" y="635" width="235" height="68" as="geometry" />
+        <mxCell id="15" value="PVC pipeline-inputs / pipeline-output&lt;br&gt;10 Gi chacun · ReadWriteOnce&lt;br&gt;/app/inputs et /app/output&lt;br&gt;/tmp : emptyDir" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="895" y="850" width="245" height="105" as="geometry" />
         </mxCell>
-
-        <mxCell id="16" value="Deployment postgres&lt;br&gt;postgres:16-alpine (:5432)&lt;br&gt;PVC postgres-data (5Gi)" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="800" y="405" width="205" height="90" as="geometry" />
+        <mxCell id="16" value="Service + Deployment postgres&lt;br&gt;PostgreSQL 16 :5432&lt;br&gt;Comptes, runs, checkpoints&lt;br&gt;PVC postgres-data · 5 Gi" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1185" y="585" width="225" height="110" as="geometry" />
         </mxCell>
-
-        <mxCell id="17" value="Deployment minio&lt;br&gt;chainguard/minio (:9000/:9001)&lt;br&gt;UID 65532 · PVC minio-data (10Gi)" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="800" y="575" width="205" height="95" as="geometry" />
+        <mxCell id="17" value="Service + Deployment minio&lt;br&gt;S3 :9000 · console :9001&lt;br&gt;Artefacts · bucket mlops-artifacts&lt;br&gt;PVC minio-data · 10 Gi" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeWidth=1.4;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1185" y="810" width="225" height="110" as="geometry" />
         </mxCell>
-
-        <mxCell id="18" value="«cloud»&lt;br&gt;Groq API&lt;br&gt;(LLM Inference)" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=10;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
-          <mxGeometry x="1085" y="480" width="170" height="115" as="geometry" />
+        <mxCell id="18" value="«service externe»&lt;br&gt;Groq API&lt;br&gt;Inférence LLM · HTTPS" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;verticalAlign=top;align=center;spacingTop=10;fillColor=#ffffff;strokeWidth=1.5;fontSize=12;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1500" y="415" width="225" height="100" as="geometry" />
         </mxCell>
-
-        <!-- Edges -->
-        <mxCell id="20" value="push image" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="5" target="6">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="frontend-service" value="Service mlops-frontend&lt;br&gt;ClusterIP :80 → :8080" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="595" y="440" width="235" height="80" />
         </mxCell>
-        <mxCell id="21" value="image_ref" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="6" target="8">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="frontend" value="Deployment mlops-frontend&lt;br&gt;React compilé par Vite&lt;br&gt;Nginx non-root :8080&lt;br&gt;SPA + proxy /api/*" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="595" y="630" width="235" height="125" />
         </mxCell>
-        <mxCell id="22" value="kubectl apply -k &amp; rollout" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="8" target="10">
-          <mxGeometry relative="1" as="geometry">
+        <mxCell id="console" value="Ingress : minio.mlops.local&lt;br&gt;/ → Service minio :9001" style="shape=component;align=center;spacingLeft=26;spacingRight=8;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeWidth=1.5;fontSize=11;fontStyle=1;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="285" y="850" width="245" height="100" />
+        </mxCell>
+        <mxCell id="e1" source="4" target="5" value="CI OK" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;dashed=1;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e2" source="5" target="6" value="push" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;dashed=1;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e3" source="5" target="8" value="2 références SHA" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;dashed=1;exitX=0.5;exitY=1;entryX=0.5;entryY=1;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" x="0.55">
             <Array as="points">
-              <mxPoint x="1055" y="285" />
-              <mxPoint x="900" y="285" />
+              <mxPoint x="492" y="290" />
+              <mxPoint x="1250" y="290" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="23" value="pull image" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="10" target="6">
-          <mxGeometry relative="1" as="geometry">
+        <mxCell id="e4" source="8" target="10" value="apply + rollouts" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;dashed=1;exitX=1;exitY=0.5;entryX=1;entryY=0.1;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
             <Array as="points">
-              <mxPoint x="688" y="315" />
+              <mxPoint x="1460" y="177" />
+              <mxPoint x="1460" y="408" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="24" value="HTTP" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="9" target="11">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="e5" source="10" target="6" value="pull des 2 images" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;dashed=1;exitX=0.51;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" y="-60" />
         </mxCell>
-        <mxCell id="25" value="route" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="11" target="12">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="e6" source="9" target="11" value="HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
         </mxCell>
-        <mxCell id="26" value=":8000" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="12" target="13">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="e7" source="11" target="frontend-service" value="/ (dont /api/*)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
         </mxCell>
-        <mxCell id="27" value="env" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=10;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="14" target="13">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="28" value="mounts" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=10;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="13" target="15">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="29" value="SQL :5432" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="13" target="16">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="30" value="S3 :9000" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="13" target="17">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="31" value="HTTPS" style="endArrow=open;dashed=1;dashPattern=6 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="13" target="18">
-          <mxGeometry relative="1" as="geometry">
+        <mxCell id="e8" source="11" target="12" value="/docs · /openapi.json" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=0.5;exitY=0;entryX=0.5;entryY=0;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
             <Array as="points">
-              <mxPoint x="765" y="535" />
-              <mxPoint x="1055" y="535" />
+              <mxPoint x="407" y="395" />
+              <mxPoint x="1017" y="395" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" source="frontend-service" target="frontend" value=":8080" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e10" source="frontend" target="12" value="/api/* → /*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=1;exitY=0.3;entryX=0;entryY=0.75;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="860" y="667" />
+              <mxPoint x="860" y="500" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" source="12" target="13" value=":8000" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e12" source="13" target="16" value="SQL :5432" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=1;exitY=0.25;entryX=0;entryY=0.5;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e13" source="13" target="17" value="S3 :9000" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=1;exitY=0.75;entryX=0;entryY=0.4;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1160" y="724" />
+              <mxPoint x="1160" y="854" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" source="13" target="18" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=1;exitY=0.05;entryX=0;entryY=0.5;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1160" y="636" />
+              <mxPoint x="1160" y="550" />
+              <mxPoint x="1470" y="550" />
+              <mxPoint x="1470" y="465" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" source="13" target="15" value="montages" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e16" source="14" target="13" value="env" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;dashed=1;exitX=1;exitY=0.2;entryX=0;entryY=0.9;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="870" y="870" />
+              <mxPoint x="870" y="742" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e17" source="9" target="console" value="HTTP · console" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="127" y="900" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" source="console" target="17" value=":9001" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;strokeColor=#000000;fontColor=#000000;fontFamily=Helvetica;fontSize=11;labelBackgroundColor=#ffffff;strokeWidth=1.3;exitX=0.5;exitY=1;entryX=0.5;entryY=1;" edge="1" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="407" y="985" />
+              <mxPoint x="1297" y="985" />
             </Array>
           </mxGeometry>
         </mxCell>
