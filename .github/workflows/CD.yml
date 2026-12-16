@@ -6,6 +6,7 @@ on:
       - develop
     paths:
       - "server-multi-agents/**"
+      - "front-multi-agents/**"
       - ".github/workflows/CI.yml"
       - ".github/workflows/CD.yml"
   workflow_dispatch:
@@ -24,7 +25,7 @@ jobs:
     uses: ./.github/workflows/CI.yml
 
   build-and-push:
-    name: Publish image to GHCR
+    name: Publish images to GHCR
     runs-on: ubuntu-latest
     needs: ci
     permissions:
@@ -32,6 +33,7 @@ jobs:
       packages: write
     outputs:
       image_ref: ${{ steps.ref.outputs.image_ref }}
+      frontend_image_ref: ${{ steps.ref.outputs.frontend_image_ref }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -42,7 +44,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Compute image metadata
+      - name: Compute backend image metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -51,8 +53,7 @@ jobs:
           tags: |
             type=sha,prefix=,format=long
             type=raw,value=develop
-      - name: Build and push image
-        id: push
+      - name: Build and push backend image
         uses: docker/build-push-action@v6
         with:
           context: ./server-multi-agents
@@ -63,9 +64,31 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Export image reference
-        run: echo "image_ref=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Compute frontend image metadata
+        id: fe_meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-frontend
+          flavor: latest=false
+          tags: |
+            type=sha,prefix=,format=long
+            type=raw,value=develop
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./front-multi-agents
+          file: ./front-multi-agents/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.fe_meta.outputs.tags }}
+          labels: ${{ steps.fe_meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Export image references
         id: ref
+        run: |
+          echo "image_ref=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "frontend_image_ref=ghcr.io/${GITHUB_REPOSITORY,,}-frontend:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
   deploy-kubernetes:
     name: Deploy to Minikube
@@ -77,6 +100,7 @@ jobs:
       - name: Deploy to Minikube
         env:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
+          FRONTEND_IMAGE_REF: ${{ needs.build-and-push.outputs.frontend_image_ref }}
           GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
           K8S_GROQ_API_KEY: ${{ secrets.K8S_GROQ_API_KEY }}

@@ -6,6 +6,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH}"
 NAMESPACE="${K8S_NAMESPACE:-mlops}"
 KUSTOMIZE_DIR="${KUSTOMIZE_DIR:-server-multi-agents/deploy/k8s}"
 IMAGE_REF="${IMAGE_REF:?IMAGE_REF is required}"
+FRONTEND_IMAGE_REF="${FRONTEND_IMAGE_REF:?FRONTEND_IMAGE_REF is required}"
 MINIKUBE_PROFILE="${MINIKUBE_PROFILE:-minikube}"
 
 require_command() {
@@ -67,14 +68,23 @@ apply_secrets() {
 }
 
 apply_manifests() {
-  kubectl kustomize "$KUSTOMIZE_DIR" | IMAGE_REF="$IMAGE_REF" python3 -c '
+  kubectl kustomize "$KUSTOMIZE_DIR" | IMAGE_REF="$IMAGE_REF" FRONTEND_IMAGE_REF="$FRONTEND_IMAGE_REF" python3 -c '
 import os, re, sys
 rendered = sys.stdin.read()
-image_ref = os.environ["IMAGE_REF"]
-updated, count = re.subn(r"image:\s+ghcr\.io/\S+", f"image: {image_ref}", rendered)
-if count == 0 or image_ref not in updated:
+api_image = os.environ["IMAGE_REF"]
+fe_image = os.environ["FRONTEND_IMAGE_REF"]
+
+rendered, fe_count = re.subn(
+    r"image:\s+ghcr\.io/\S+-frontend:\S+", f"image: {fe_image}", rendered
+)
+rendered, api_count = re.subn(
+    r"image:\s+ghcr\.io/(?!\S+-frontend:)\S+", f"image: {api_image}", rendered
+)
+if api_count == 0 or api_image not in rendered:
     sys.exit("Could not substitute mlops-api image in rendered Kustomize manifests.")
-sys.stdout.write(updated)
+if fe_count == 0 or fe_image not in rendered:
+    sys.exit("Could not substitute mlops-frontend image in rendered Kustomize manifests.")
+sys.stdout.write(rendered)
 ' | kubectl apply -f -
 }
 
@@ -106,6 +116,13 @@ wait_api_rollout() {
     kubectl -n "$NAMESPACE" logs -l app=mlops-api --tail=50 --all-containers=true || true
     return 1
   fi
+  if ! kubectl -n "$NAMESPACE" rollout status deployment/mlops-frontend --timeout=300s; then
+    echo "=== mlops-frontend rollout failed; collecting diagnostics ==="
+    kubectl -n "$NAMESPACE" get pods -o wide || true
+    kubectl -n "$NAMESPACE" describe pod -l app=mlops-frontend || true
+    kubectl -n "$NAMESPACE" logs -l app=mlops-frontend --tail=50 --all-containers=true || true
+    return 1
+  fi
 }
 
 write_report() {
@@ -116,6 +133,7 @@ import json, os
 report = {
     "commit": os.environ.get("GITHUB_SHA", "local"),
     "image": os.environ["IMAGE_REF"],
+    "frontend_image": os.environ["FRONTEND_IMAGE_REF"],
     "namespace": os.environ.get("K8S_NAMESPACE", "mlops"),
     "deployment": "mlops-api",
     "rollout": os.environ["ROLLOUT_STATUS"],

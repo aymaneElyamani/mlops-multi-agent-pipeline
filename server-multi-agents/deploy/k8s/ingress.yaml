@@ -5,15 +5,41 @@ metadata:
   namespace: mlops
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
 spec:
   rules:
     - host: mlops.local
       http:
         paths:
-          - path: /
+          - path: /docs
             pathType: Prefix
             backend:
               service:
                 name: mlops-api
                 port:
                   name: http
+          - path: /openapi.json
+            pathType: Exact
+            backend:
+              service:
+                name: mlops-api
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mlops-frontend
+                port:
+                  name: http
+    - host: minio.mlops.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: minio
+                port:
+                  name: console
