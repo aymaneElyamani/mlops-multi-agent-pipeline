@@ -1,43 +1,30 @@
 [[section-architecture-constraints]]
 == Contraintes d'Architecture
 
-Cette section recense les contraintes techniques, organisationnelles et les conventions qui encadrent les choix d'architecture du projet.
+Cette section synthétise les principales contraintes techniques, de sécurité et d'infrastructure qui cadrent la conception du système.
 
-=== Contraintes Techniques
+=== Contraintes Techniques et d'Infrastructure
 
-.Liste des contraintes techniques
-[options="header", cols="0,1,2"]
+[options="header", cols="0,2,3"]
+.Contraintes techniques majeures
 |===
 | ID | Contrainte | Contexte et motivation
-3+e| Contraintes logicielles et langages
-| CT1 | Backend Python 3.12+ avec FastAPI & LangGraph | L'écosystème Data Science (`pandas`, `scikit-learn`, `joblib`) et l'orchestration multi-agents (`langchain`, `langgraph`) imposent Python 3.12+ géré avec `uv`.
-| CT2 | Frontend React + TypeScript + Tailwind CSS v4 | Interface SPA moderne compilée avec Vite, communicant exclusivement avec l'API REST FastAPI via le proxy `/api`.
-| CT3 | Artefact ML pur `scikit-learn` | Le modèle final (`pipeline.joblib`) ne doit dépendre d'aucune classe Python personnalisée afin d'être chargeable dans n'importe quel environnement disposant de `scikit-learn` et `joblib`.
-| CT4 | Fournisseur LLM externe (Groq API) | Le raisonnement des agents s'appuie sur `langchain-groq` ; la clé API (`GROQ_API_KEY`) est injectée par variable d'environnement ou Secret Kubernetes et ne doit jamais être versionnée.
-3+e| Contraintes d'infrastructure et persistance
-| CT5 | Persistance PostgreSQL + Stockage Objet MinIO (S3) | Les métadonnées applicatives et les checkpoints LangGraph reposent sur PostgreSQL 16 ; les CSV et artefacts volumineux sont stockés sur MinIO (`cgr.dev/chainguard/minio`) avec repli local transparent pour les tests.
-| CT6 | Conteneurisation Dev & Kubernetes | Le projet doit démarrer en une commande en développement (`docker-compose.dev.yml`) et se déployer sur un cluster Kubernetes/Minikube via Kustomize (`server-multi-agents/deploy/k8s/`).
+| CT1 | Backend Python 3.12+ (FastAPI & LangGraph) | L'écosystème Data Science (`pandas`, `scikit-learn`, `joblib`) et l'orchestration multi-agents (`langchain`, `langgraph`) s'appuient sur Python 3.12+ avec gestion reproductible des dépendances (`uv`).
+| CT2 | Frontend Web SPA (React + TypeScript) | Interface réactive permettant le suivi des conversations, l'édition visuelle des plans HITL, la gestion des jeux de données et le test en direct des modèles déployés.
+| CT3 | Artefact ML autonome (`scikit-learn`) | Le modèle final (`pipeline.joblib`) ne dépend d'aucune classe Python personnalisée afin d'être chargeable et exécutable dans n'importe quel environnement `scikit-learn`.
+| CT4 | Inférence LLM externe (Groq API) | Le raisonnement des agents repose sur l'API Groq ; la clé d'accès est injectée par Secret Kubernetes et n'est jamais versionnée dans Git.
+| CT5 | Persistance PostgreSQL & Stockage Objet MinIO (S3) | PostgreSQL 16 stocke les métadonnées applicatives et les checkpoints LangGraph ; MinIO stocke les jeux de données CSV et les artefacts versionnés par exécution.
+| CT6 | Déploiement Kubernetes et automatisation CI/CD | Déploiement déclaratif sur Kubernetes/Minikube via Kustomize, couplé aux workflows GitHub Actions (CI + CD) et au registre d'images GHCR.
 |===
 
-=== Contraintes Organisationnelles
+=== Contraintes de Sécurité et de Gouvernance
 
-.Liste des contraintes organisationnelles
-[options="header", cols="0,1,2"]
+[options="header", cols="0,2,3"]
+.Contraintes de sécurité et confidentialité
 |===
 | ID | Contrainte | Contexte et motivation
-| CO1 | Structure du dépôt monorepo | Le dépôt sépare strictement `server-multi-agents/` (backend Python), `front-multi-agents/` (frontend React) et `docs/` (exigences V1, design et documentation arc42).
-| CO2 | Gestion de version Git | Commits atomiques suivant la convention `type(scope): description` sur la branche `develop`. Les fichiers `.env`, bases SQLite locales, `output/` et datasets volumineux restent hors Git.
-| CO3 | Validation automatisée (pytest & TypeScript) | Tout changement backend doit passer `uv run python -m compileall` et `uv run python -m pytest` hors-ligne ; tout changement frontend doit passer `tsc -b && vite build`.
-|===
-
-=== Conventions
-
-.Liste des conventions du projet
-[options="header", cols="0,1,2"]
-|===
-| ID | Convention | Contexte et motivation
-| C1 | Documentation d'architecture | Basée sur le modèle *arc42* en français, au format AsciiDoc, avec diagrammes Draw.io au style UML esquisse.
-| C2 | Style de code Python | Indentation 4 espaces, `snake_case` pour les fonctions/modules, `PascalCase` pour les classes, commentaires simples en `#` dans les fonctions (et `description=...` sur les décorateurs `@tool`).
-| C3 | Architecture en couches backend | Séparation stricte `api` (routage HTTP + schémas) -> `services` (logique métier & HITL) -> `repositories` (accès base de données) -> `db` (modèles ORM).
-| C4 | Confidentialité des données vis-à-vis du LLM | Les agents échangent uniquement des références de fichiers (`dataset_ref`, `partitions_ref`, manifestes JSON) et des statistiques agrégées — jamais de lignes brutes du CSV.
+| CS1 | Isolation des outils par agent | Chaque agent ne dispose que des outils de son périmètre ; seul l'Agent Release peut empaqueter/publier un modèle, et uniquement après validation QA et approbation humaine.
+| CS2 | Confidentialité des données vis-à-vis du LLM | Les agents échangent uniquement des schémas, des statistiques agrégées et des références internes — aucune ligne brute du dataset n'est transmise au modèle de langage.
+| CS3 | Contrôle humain obligatoire (HITL) | Toute action critique (nettoyage, entraînement, mise en production) suspend l'exécution jusqu'à validation explicite d'un opérateur humain.
+| CS4 | Cloisonnement multi-utilisateurs et masquage des chemins | Les ressources sont isolées par compte authentifié (JWT) et les réponses API filtrent les chemins internes de stockage et identifiants techniques via `PipelineResponsePresenter`.
 |===

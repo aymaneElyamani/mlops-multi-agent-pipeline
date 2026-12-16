@@ -62,7 +62,7 @@
             <mxPoint x="552" y="385" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="14" value="7. 201 WAITING_APPROVAL + assistant_message" style="endArrow=open;dashed=1;dashPattern=5 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;verticalAlign=bottom;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1">
+        <mxCell id="14" value="7. 201 WAITING_APPROVAL (ou NEEDS_INPUT) via ResponsePresenter" style="endArrow=open;dashed=1;dashPattern=5 4;html=1;rounded=0;strokeWidth=1.3;fontSize=11;fontStyle=2;verticalAlign=bottom;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="552" y="430" as="sourcePoint" />
             <mxPoint x="320" y="430" as="targetPoint" />
@@ -80,7 +80,7 @@
             <mxPoint x="320" y="525" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="17" value="10. POST /pipeline/runs/{run_id}/resume {decision, plan?}" style="endArrow=block;endFill=1;html=1;rounded=0;strokeWidth=1.4;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1">
+        <mxCell id="17" value="10. POST /pipeline/runs/{run_id}/resume (ou /messages si NEEDS_INPUT)" style="endArrow=block;endFill=1;html=1;rounded=0;strokeWidth=1.4;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;sketch=1;curveFitting=1;jiggle=2;fontFamily=Helvetica;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="320" y="570" as="sourcePoint" />
             <mxPoint x="552" y="570" as="targetPoint" />

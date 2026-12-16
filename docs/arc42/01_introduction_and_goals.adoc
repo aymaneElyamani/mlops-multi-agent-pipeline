@@ -1,7 +1,7 @@
 [[section-introduction-and-goals]]
 == Introduction et Objectifs
 
-Le projet *mlops-multi-agent-pipeline* est une plateforme web MLOps orientée *Human-in-the-Loop (HITL)* qui automatise le cycle complet d'un pipeline de Machine Learning supervisé (régression et classification) grâce à quatre agents spécialisés orchestrés par LangGraph.
+Le projet *Pipeline MLOps Multi-Agents* est une plateforme web MLOps orientée *Human-in-the-Loop (HITL)* qui automatise le cycle complet d'un pipeline de Machine Learning supervisé (régression et classification) grâce à quatre agents IA spécialisés collaborant sous supervision humaine.
 
 [quote, Edsger W. Dijkstra, On the nature of Computing Science]
 ____
@@ -10,21 +10,22 @@ ____
 
 === Aperçu des Exigences
 
-.Qu'est-ce que mlops-multi-agent-pipeline ?
+.Qu'est-ce que la plateforme Pipeline MLOps Multi-Agents ?
 
-L'objectif principal de la plateforme est de permettre à un utilisateur (Data Scientist ou ingénieur ML) d'importer un fichier CSV, de formuler en langage naturel ce qu'il souhaite prédire, puis de superviser un pipeline automatisé qui prépare les données, entraîne des modèles, sélectionne le meilleur candidat et produit un unique artefact `pipeline.joblib` prêt à l'inférence.
+L'objectif principal de la plateforme est de permettre à un utilisateur métier, un Data Scientist ou un ingénieur ML d'importer un jeu de données au format CSV, de formuler en langage naturel l'objectif prédictif souhaité, puis de superviser un pipeline automatisé qui prépare les données, entraîne plusieurs modèles candidats, sélectionne le meilleur et livre un modèle complet prêt à être testé en ligne et téléchargé.
 
 .Fonctionnalités principales
 
-* *Authentification et isolation multi-utilisateurs* : inscription et connexion par identifiant/mot de passe (hachage `scrypt` + jeton JWT Bearer). Chaque compte possède ses propres datasets et son propre historique de conversations (pipelines).
-* *Gestion des datasets CSV* : upload direct vers le stockage objet MinIO (`s3://mlops-artifacts/...`), listage, réutilisation et suppression sécurisée.
-* *Orchestration multi-agents séquentielle* :
-  ** *Data Agent* : chargement du schéma (sans envoyer les lignes au LLM), découpage train/validation/test (60/20/20), analyse statistique et nettoyage via un `ColumnTransformer` scikit-learn (`preprocessor.joblib`).
-  ** *Training Agent* : entraînement de modèles candidats (Régression Linéaire, Arbre de Décision, Random Forest, Régression Logistique) et évaluation sur le jeu de validation.
-  ** *QA Agent* : sélection déterministe du meilleur modèle selon la métrique primaire (`MAE` en régression, `F1 macro` en classification), suivie d'une évaluation unique sur le jeu de test.
-  ** *Release Agent* : assemblage sans ré-entraînement d'un unique `sklearn.pipeline.Pipeline([("preprocess", preprocessor), ("model", model)])` vérifié et exporté dans `release/v1.0.0/pipeline.joblib`.
-* *Contrôle humain (HITL)* : pause persistante (`interrupt()` + `PostgresSaver`) avant le nettoyage des données, avant l'entraînement et avant la release, avec possibilité d'*Approuver*, *Modifier le plan* (éditeur visuel + JSON) ou *Rejeter avec feedback*.
-* *Restitution en langage naturel et téléchargement* : chaque étape renvoie un message clair compréhensible par un non-technicien (`assistant_message`), et la fin du pipeline expose des liens de téléchargement authentifiés (`pipeline.joblib`, `metadata.json`, `qa_results.json`).
+* *Authentification et isolation multi-utilisateurs* : inscription et connexion sécurisées par identifiant et mot de passe. Chaque utilisateur dispose d'un espace privé regroupant ses jeux de données, ses conversations de pipeline et ses modèles validés.
+* *Gestion des jeux de données* : téléversement direct de fichiers CSV vers un espace de stockage objet sécurisé, consultation de la bibliothèque personnelle, réutilisation sur plusieurs expériences et suppression contrôlée.
+* *Orchestration multi-agents spécialisée* :
+  ** *Agent Data* : analyse du schéma et des statistiques du jeu de données (sans exposer les données individuelles au modèle de langage), séparation en jeux d'entraînement, de validation et de test, puis proposition et application d'un plan de nettoyage et d'encodage.
+  ** *Agent Training* : proposition d'un plan d'entraînement adapté à la tâche (régression linéaire, arbre de décision, forêt aléatoire, régression logistique), entraînement des modèles candidats et évaluation sur le jeu de validation.
+  ** *Agent QA* : sélection déterministe du meilleur modèle selon la métrique de référence de la tâche (erreur absolue moyenne en régression, score F1 macro en classification), suivie d'une évaluation finale unique sur le jeu de test indépendant.
+  ** *Agent Release* : assemblage et vérification d'un paquetage final autonome regroupant le prétraitement appris et le modèle retenu, prêt à prédire directement sur des données brutes.
+* *Contrôle humain (Human-in-the-Loop)* : mise en pause persistante avant chaque décision critique (nettoyage des données, entraînement des modèles et mise en production), avec possibilité d'*Approuver*, de *Modifier le plan* via un éditeur visuel ou de *Demander une révision* par retour en langage naturel.
+* *Dialogue multi-tours et gestion d'ambiguïté* : lorsque l'objectif ou la colonne cible est ambigu, l'assistant interrompt l'automatisation et pose une question claire dans la conversation, permettant à l'utilisateur de répondre ou de changer de fichier CSV en cours de route.
+* *Restitution claire, téléchargement et test en direct* : chaque étape est résumée dans un langage naturel accessible sans exposer de détails techniques internes ; une fois le modèle validé, l'utilisateur peut télécharger les artefacts finaux ou partager un lien public vers une interface interactive permettant de tester des prédictions en direct.
 
 === Objectifs de Qualité
 
@@ -32,11 +33,11 @@ L'objectif principal de la plateforme est de permettre à un utilisateur (Data S
 .Objectifs de qualité prioritaires
 |===
 | N° | Qualité | Motivation
-| 1 | Fiabilité ML (Zéro fuite de données) | Le split train/validation/test est exécuté avant toute transformation ; l'imputation et l'encodage sont appris uniquement sur `train` et le jeu de `test` n'est évalué qu'une seule fois sur le modèle gagnant.
-| 2 | Contrôle Humain & Traçabilité | Chaque décision critique passe par une porte de validation humaine persistée en base (`run_approvals` + checkpoints LangGraph) permettant d'auditer et de reprendre un run à tout moment.
-| 3 | Simplicité de Déploiement | Le livrable final est un unique fichier `pipeline.joblib` pur `scikit-learn` capable de prédire directement sur des données brutes sans code de prétraitement externe.
-| 4 | Sécurité & Isolation | Les données, runs et artefacts sont strictement isolés par utilisateur (`user_id`) et par `run_id` (`require_run_file`). Les lignes de données brutes ne sont jamais exposées au LLM.
-| 5 | Testabilité hors-ligne | L'ensemble de la chaîne (API, HITL, packaging Release, stockage) doit pouvoir être testé de manière déterministe via `pytest` sans dépendre de Groq ni de MinIO.
+| 1 | Fiabilité ML (Zéro fuite de données) | Le découpage entre entraînement, validation et test est réalisé avant toute transformation ; les paramètres de nettoyage sont appris uniquement sur l'entraînement et le jeu de test n'est évalué qu'une seule fois sur le modèle gagnant.
+| 2 | Contrôle Humain et Traçabilité | Chaque décision critique passe par une porte de validation humaine enregistrée de façon persistante, permettant d'auditer l'historique des approbations et de reprendre une exécution à tout moment.
+| 3 | Simplicité de Déploiement et d'Usage | Le livrable final est un artefact autonome capable de traiter directement des données brutes, accompagné d'une interface web interactive de prédiction et d'un point d'accès prêt à être consommé par des applications tierces.
+| 4 | Sécurité et Confidentialité | Les jeux de données, exécutions et modèles sont strictement cloisonnés par utilisateur. Les lignes brutes des fichiers CSV ne sont jamais envoyées au fournisseur de modèle de langage et les chemins internes de stockage restent invisibles côté utilisateur.
+| 5 | Testabilité et Maintenabilité | L'ensemble de la chaîne fonctionnelle peut être vérifié de manière reproductible et hors-ligne grâce à des tests automatisés couvrant les scénarios nominaux, les cas limites et les erreurs.
 |===
 
 === Parties Prenantes (Stakeholders)
@@ -45,8 +46,8 @@ L'objectif principal de la plateforme est de permettre à un utilisateur (Data S
 .Parties prenantes du projet
 |===
 | Rôle | Attentes et objectifs
-| Data Scientist / Utilisateur ML | Charger un CSV, piloter le pipeline en langage naturel, inspecter/ajuster les plans proposés et télécharger un modèle fiable prêt à l'emploi.
-| Ingénieur MLOps / DevOps | Disposer d'une pile reproductible en développement (`docker-compose.dev.yml`) et déployable sur Kubernetes (manifests Kustomize + ConfigMap + Secrets + PVCs).
-| Développeurs Backend & Frontend | Maintenir une architecture en couches claire (`repositories -> services -> api`), des schémas Pydantic typés et une interface React + TypeScript modulaire.
-| Encadrants / Évaluateurs académiques | Vérifier la conformité aux exigences V1 (contrats de données, absence de data leakage, tests automatisés, documentation arc42 complète).
+| Data Scientist / Utilisateur métier | Importer un jeu de données, exprimer son besoin en langage naturel, examiner ou ajuster les plans proposés, tester le modèle en ligne et récupérer un artefact fiable.
+| Ingénieur MLOps / DevOps | Disposer d'une plateforme reproductible en environnement de développement local, automatisée par intégration et déploiement continus, et déployable sur Kubernetes.
+| Équipe de développement | Maintenir une séparation claire entre l'interface utilisateur, les services métier, l'orchestration des agents et l'accès aux données pour faciliter les évolutions.
+| Encadrants et jury académique | Évaluer la conformité aux exigences du projet : collaboration multi-agents sécurisée, absence de fuite de données, validation humaine, déploiement de bout en bout et comparaison rigoureuse entre approche agentique et approche classique.
 |===

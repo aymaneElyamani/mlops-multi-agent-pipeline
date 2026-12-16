@@ -1,0 +1,70 @@
+[[benchmark-agentic-vs-classic]]
+== Étude Comparative : Pipeline Agentique vs Non Agentique
+
+Cette section présente les résultats expérimentaux comparant notre **pipeline multi-agents LangGraph + Groq** (*approche agentique*) à un **pipeline scikit-learn déterministe classique** (*approche non agentique*) sur exactement les mêmes jeux de données, les mêmes découpages (`60 % / 20 % / 20 %`, `random_state = 42`) et les mêmes métriques officielles (`app/agents/agents_config.py`).
+
+=== Protocole Expérimental et Reproductibilité
+
+L'intégralité du benchmark est reproductible depuis le dépôt via trois modules dédiés et commentés :
+
+* `experiments/classic_pipeline.py` : implémentation de référence *non agentique* (imputation numérique par moyenne, encodage `OneHotEncoder`, liste fixe d'algorithmes, sélection sur validation, évaluation unique sur test et empaquetage `classic_pipeline.joblib`). Elle exige que la cible (`target`) et le type de tâche (`task_type`) soient fournis explicitement.
+* `experiments/agentic_runner.py` : exécuteur de notre graphe réel LangGraph (`Data → Training → QA → Release`) instrumenté par un callback de télémétrie (`LLMTelemetryCallback`) qui mesure la durée par étape, le nombre d'appels LLM, les tokens consommés et les portes de validation humaine (`HITL`).
+* `experiments/run_benchmark.py` : orchestre les **4 scénarios** et un test de **répétabilité (× 3)**, exporte les mesures brutes dans `experiments/results/benchmark_results.json` et `benchmark_summary.csv`, et génère les 3 figures ci-dessous.
+
+[cols="2,2,2,3" options="header"]
+.Jeux de données et scénarios évalués
+|===
+| Scénario | Fichier CSV | Dimensions | Caractéristiques testées
+| *Régression mixte* | `scenario_regression_mixed.csv` | 180 × 6 | Features numériques + catégorielles, NaN numériques, NaN catégoriels et NaN dans la cible `price`.
+| *Classification binaire* | `scenario_classification_binary.csv` | 200 × 6 | Labels texte (`Yes`/`No`), valeurs manquantes, probabilités de classe.
+| *Cas limite (NaN élevés)* | `scenario_high_missing_edge.csv` | 160 × 5 | ~25 % de valeurs manquantes numériques + catégorie rare (`arctic_outpost`).
+| *Scénario ambigu* | `scenario_numeric_only_clean.csv` | 150 × 5 | Objectif contradictoire (*« Classify customer churn »* sur un dataset d'énergie sans colonne `churn`).
+|===
+
+=== Résultats Quantitatifs Mesurés
+
+Les mesures ci-dessous ont été collectées en conditions réelles contre l'API Groq (`openai/gpt-oss-120b`, tier `on_demand`, plafond de 8 000 tokens/minute) avec approbation automatique des 3 portes HITL afin d'isoler le temps de calcul pur.
+
+[cols="2,1,2,2,1,2" options="header"]
+.Comparaison chiffrée — Pipeline Classique vs Pipeline Multi-Agents (mesures réelles)
+|===
+| Scénario | Approche | Statut / Algorithme | Score test | Durée | Appels LLM / Tokens
+| *Régression mixte* | Classique | `RELEASE_READY` — Linear Reg. | MAE = 12 235,81 (`R² = 0,979`) | *0,12 s* | 0 / 0
+| *Régression mixte* | Multi-Agents | `RELEASE_READY` — Linear Reg. | MAE = 12 235,81 (`R² = 0,979`) | 59,15 s | 12 appels / 16 941 tok.
+| *Classification binaire* | Classique | `RELEASE_READY` — Logistic Reg. | Macro F1 = 0,719 (`Acc = 76,3 %`) | *0,08 s* | 0 / 0
+| *Classification binaire* | Multi-Agents | `RELEASE_READY` — Logistic Reg. | Macro F1 = 0,719 (`Acc = 76,3 %`) | 85,37 s | 12 appels / 16 396 tok.
+| *Cas limite (~25 % NaN)* | Classique | `RELEASE_READY` — Linear Reg. | MAE = 6,23 (`R² = 0,823`) | *0,06 s* | 0 / 0
+| *Cas limite (~25 % NaN)* | Multi-Agents | `RELEASE_READY` — Linear Reg. | MAE = 6,23 (`R² = 0,823`) | 77,53 s | 12 appels / 16 330 tok.
+| *Scénario ambigu* | Classique | `FAILED` *(config absente)* | — | 0,00 s | 0 / 0
+| *Scénario ambigu* | Multi-Agents | *`NEEDS_INPUT`* *(clarification)* | Demande cible / CSV à l'humain | 12,89 s | 2 appels / 1 576 tok.
+|===
+
+=== Visualisations Comparatives
+
+image::13_benchmark_latency.png[Comparaison des temps d'exécution Classique vs Multi-Agents, align="center", width="760"]
+
+image::14_benchmark_quality.png[Comparaison de la qualité prédictive sur jeu de test indépendant, align="center", width="760"]
+
+image::15_benchmark_capabilities.png[Profil comparatif multi-critères Classique vs Multi-Agents, align="center", width="760"]
+
+=== Analyse Critique et Discussion
+
+Les expériences mettent en évidence **cinq enseignements majeurs** :
+
+1. **Parité de qualité prédictive (`0 %` d'écart sur les runs complétés)** : Sur *Régression mixte* (`R² = 0,979`), *Classification binaire* (`F1 = 0,719`) et *Cas limite* (`R² = 0,823`), le pipeline multi-agents atteint **exactement les mêmes métriques de test** que la baseline classique — tout en découvrant automatiquement la cible, le type de tâche et le plan de nettoyage depuis une phrase en langage naturel. Cela confirme que l'architecture *outils déterministes + orchestration LLM* ne dégrade pas la rigueur statistique.
+2. **Surcoût de latence important (~500× à ~1 000×)** : La baseline classique s'exécute en **0,06 s à 0,12 s** (100 % CPU local), contre **59 s à 85 s** pour le pipeline multi-agents (12 appels LLM et ~16 400 tokens par run complet). L'étape *Release* pure ne prend que `0,03 s` ; **99 % de la latence provient des appels LLM et des temps d'attente imposés par le quota TPM Groq (8 000 tokens/min)**.
+3. **Sensibilité directe aux quotas et dépendances externes (fiabilité en rafale)** : Lors de l'enchaînement immédiat des 3 runs consécutifs du test de répétabilité, l'API Groq a renvoyé `HTTP 429 RateLimitError` (plafond 8 000 TPM dépassé), provoquant l'échec des runs agentiques en rafale tandis que le pipeline classique a réussi **3/3 runs de répétabilité** avec un écart-type strictement nul (`MAE = 12 235,8097` sur les 3 runs en `0,05 s`). C'est le compromis opérationnel clé de l'approche agentique : elle requiert un tier API dimensionné (ou un LLM local type vLLM/Ollama) et une gestion de backoff/retry.
+4. **Supériorité nette sur l'adaptabilité et la gestion d'ambiguïté** : Sur le *scénario ambigu* (objectif *churn* soumis avec un CSV d'énergie sans colonne `churn`), le pipeline classique échoue immédiatement (`FAILED`) faute de configuration codée en dur. L'Agent Data détecte l'incohérence en **2 appels LLM (1 576 tokens, 12,89 s)**, stoppe avant tout entraînement inutile et passe en statut `NEEDS_INPUT` pour demander à l'utilisateur de clarifier la cible ou joindre le bon fichier CSV.
+5. **Gouvernance, explicabilité et Human-in-the-Loop** : Contrairement au script classique qui déploie en boîte noire, le pipeline multi-agents impose **3 points de contrôle humains** (préparation, entraînement, mise en production), permet d'éditer les règles et hyperparamètres depuis l'IHM avant exécution, isole les outils par agent et explique chaque décision en langage naturel via `PipelineResponsePresenter`.
+
+=== Matrice de Décision : Quand choisir quelle approche ?
+
+[cols="2,2,2" options="header"]
+.Recommandations d'usage en production
+|===
+| Critère / Contexte | Privilégier le Pipeline Classique | Privilégier le Pipeline Multi-Agents
+| *Schéma fixe, ré-entraînement périodique (cron / batch haute fréquence)* | *Oui* — coût nul, latence < 1 s, déterminisme 100 %, résilient hors-ligne. | Non — surcoût tokens et latence inutiles sur un schéma déjà figé.
+| *Nouveaux datasets hétérogènes soumis par des utilisateurs métier* | Non — exige de recoder la configuration et le prétraitement à chaque CSV. | *Oui* — détection automatique de la cible, adaptation du nettoyage et dialogue `NEEDS_INPUT`.
+| *Conformité, auditabilité et validation humaine obligatoire* | Limité — nécessite d'ajouter un workflow d'approbation externe. | *Oui* — 3 portes HITL natives persistées dans PostgreSQL + traçabilité des décisions.
+| *Architecture hybride recommandée en entreprise* | Utiliser le **pipeline multi-agents** pour l'exploration, la conception assistée et la validation initiale (avec génération de `pipeline.joblib`), puis servir et ré-entraîner ce artefact de façon **déterministe (classique)** en production haute fréquence. | Combinaison optimale entre flexibilité humaine et fiabilité industrielle.
+|===
