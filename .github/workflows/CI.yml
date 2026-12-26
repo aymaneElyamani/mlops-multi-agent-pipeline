@@ -1,15 +1,27 @@
+# ==============================================================================
+# Continuous Integration (CI) Workflow
+# Purpose:
+#   1. Run offline Python unit/integration tests and verify wheel packaging.
+#   2. Typecheck TypeScript and build the production React bundle.
+#   3. Validate that both backend and frontend Dockerfiles build cleanly.
+# Note: This workflow NEVER publishes images to GHCR (push: false).
+# ==============================================================================
 name: CI
 
 on:
+  # Trigger automatically on commits pushed to main or develop.
   push:
     branches:
       - main
       - develop
+    # Path filters skip CI when only unrelated files (like docs) change.
     paths:
       - "server-multi-agents/**"
       - "front-multi-agents/**"
       - ".github/workflows/CI.yml"
       - ".github/workflows/CD.yml"
+
+  # Trigger on pull requests targeting main or develop to block broken merges.
   pull_request:
     branches:
       - main
@@ -19,73 +31,119 @@ on:
       - "front-multi-agents/**"
       - ".github/workflows/CI.yml"
       - ".github/workflows/CD.yml"
+
+  # Allows CD.yml to invoke this entire workflow as a mandatory quality gate.
   workflow_call:
+  # Allows triggering CI manually from the GitHub Actions web interface.
   workflow_dispatch:
 
+# Prevent wasted runner minutes: if a new commit arrives on the same branch,
+# cancel any older in-progress CI run immediately.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Principle of least privilege: CI only needs read access to source code.
 permissions:
   contents: read
 
 jobs:
+  # ----------------------------------------------------------------------------
+  # Job 1: Backend Python tests and package build
+  # ----------------------------------------------------------------------------
   test:
     name: Backend tests and Python build
     runs-on: ubuntu-latest
     defaults:
       run:
+        # Execute every shell command inside the backend directory.
         working-directory: server-multi-agents
     steps:
+      # Check out repository files into the runner workspace.
       - uses: actions/checkout@v4
+
+      # Install uv (fast Python package manager) and cache downloaded wheels
+      # between runs to speed up dependency installation.
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+
+      # Install Python 3.12 matching pyproject.toml (requires-python >= 3.12).
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      # Install exact dependency versions from uv.lock (fails if lockfile is stale)
+      # including the dev group (pytest).
       - run: uv sync --locked --group dev
+
+      # Run the offline pytest suite (API, auth, HITL pauses, MinIO/Postgres mocks,
+      # release packaging verification).
       - run: uv run pytest
+
+      # Build the Python source archive (.tar.gz) and wheel (.whl) using Hatchling
+      # to confirm package metadata and structure are valid.
       - run: uv build
 
+  # ----------------------------------------------------------------------------
+  # Job 2: Frontend TypeScript check and Vite production build
+  # ----------------------------------------------------------------------------
   frontend-build:
     name: Frontend typecheck and Vite build
     runs-on: ubuntu-latest
     defaults:
       run:
+        # Execute every shell command inside the React frontend directory.
         working-directory: front-multi-agents
     steps:
       - uses: actions/checkout@v4
+
+      # Install Node.js 22 and cache npm packages keyed by package-lock.json.
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: front-multi-agents/package-lock.json
+
+      # Clean, deterministic install directly from package-lock.json.
       - run: npm ci
+
+      # Run TypeScript compilation check (tsc -b) followed by Vite production bundle.
       - run: npm run build
 
+  # ----------------------------------------------------------------------------
+  # Job 3: Docker build validation (no registry push)
+  # ----------------------------------------------------------------------------
   build-container:
     name: Validate Docker builds
     runs-on: ubuntu-latest
+    # Gate container builds so they only run after backend and frontend checks pass.
     needs: [test, frontend-build]
     steps:
       - uses: actions/checkout@v4
+
+      # Set up Docker Buildx to enable layer caching in GitHub Actions cache.
       - uses: docker/setup-buildx-action@v3
+
+      # Verify the multi-stage backend Dockerfile builds without errors.
+      # Warm up the GHA layer cache so CD.yml can reuse layers during publish.
       - name: Build backend image without publishing
         uses: docker/build-push-action@v6
         with:
           context: ./server-multi-agents
           file: ./server-multi-agents/Dockerfile
-          push: false
+          push: false # Validation only; never push PR or test builds to GHCR.
           tags: mlops-backend:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Verify the multi-stage React + Nginx frontend Dockerfile builds cleanly.
       - name: Build frontend image without publishing
         uses: docker/build-push-action@v6
         with:
           context: ./front-multi-agents
           file: ./front-multi-agents/Dockerfile
-          push: false
+          push: false # Validation only; CD.yml handles publishing to GHCR.
           tags: mlops-frontend:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max

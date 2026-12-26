@@ -1,6 +1,17 @@
+# ==============================================================================
+# Continuous Deployment (CD) Workflow
+# Purpose:
+#   Stage 1 (ci)                : Reuse CI.yml as a mandatory quality gate.
+#   Stage 2 (build-and-push)    : Build and publish multi-arch (amd64 + arm64)
+#                                 backend and frontend images to GHCR.
+#   Stage 3 (deploy-kubernetes) : Deploy the exact commit-SHA images to the
+#                                 local macOS ARM64 Minikube cluster via a
+#                                 self-hosted runner and archive a JSON report.
+# ==============================================================================
 name: CD
 
 on:
+  # Trigger automatically on every push to develop modifying app or workflow files.
   push:
     branches:
       - develop
@@ -9,41 +20,64 @@ on:
       - "front-multi-agents/**"
       - ".github/workflows/CI.yml"
       - ".github/workflows/CD.yml"
+  # Allow manual deployments from the GitHub Actions tab.
   workflow_dispatch:
 
+# Never cancel a live Kubernetes rollout mid-way: queue subsequent pushes so
+# two deployments cannot race on the same Minikube cluster.
 concurrency:
   group: cd-minikube-${{ github.ref }}
   cancel-in-progress: false
 
+# Default least-privilege permissions (read-only). Write access to GHCR is
+# scoped strictly to the build-and-push job below.
 permissions:
   contents: read
 
 jobs:
+  # ----------------------------------------------------------------------------
+  # Stage 1: Quality gate — run the full CI workflow before publishing anything
+  # ----------------------------------------------------------------------------
   ci:
     name: CI checks
     if: github.ref == 'refs/heads/develop'
     uses: ./.github/workflows/CI.yml
 
+  # ----------------------------------------------------------------------------
+  # Stage 2: Build multi-arch Docker images and push them to GHCR (ghcr.io)
+  # ----------------------------------------------------------------------------
   build-and-push:
     name: Publish images to GHCR
     runs-on: ubuntu-latest
-    needs: ci
+    needs: ci # Do not publish images if any CI check failed.
     permissions:
       contents: read
-      packages: write
+      packages: write # Required to push images to GitHub Container Registry.
+    # Pass exact immutable commit-SHA image references to the deployment stage.
     outputs:
       image_ref: ${{ steps.ref.outputs.image_ref }}
       frontend_image_ref: ${{ steps.ref.outputs.frontend_image_ref }}
     steps:
       - uses: actions/checkout@v4
+
+      # Install QEMU user-mode emulators so ubuntu-latest (x86_64) can build
+      # native linux/arm64 images for Apple Silicon Minikube hosts.
       - uses: docker/setup-qemu-action@v3
+
+      # Configure Buildx builder for multi-platform builds and GHA layer cache.
       - uses: docker/setup-buildx-action@v3
+
+      # Authenticate to ghcr.io using the short-lived automatic GITHUB_TOKEN.
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Compute backend tags and OCI metadata labels:
+      # - <full_commit_sha>: immutable tag for exact traceability and rollback.
+      # - develop          : rolling branch tag.
       - name: Compute backend image metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -53,6 +87,8 @@ jobs:
           tags: |
             type=sha,prefix=,format=long
             type=raw,value=develop
+
+      # Build and push the backend image for both x86_64 and ARM64 platforms.
       - name: Build and push backend image
         uses: docker/build-push-action@v6
         with:
@@ -64,6 +100,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Compute frontend tags and OCI metadata labels using the -frontend suffix.
       - name: Compute frontend image metadata
         id: fe_meta
         uses: docker/metadata-action@v5
@@ -73,6 +111,8 @@ jobs:
           tags: |
             type=sha,prefix=,format=long
             type=raw,value=develop
+
+      # Build and push the React + Nginx frontend image for x86_64 and ARM64.
       - name: Build and push frontend image
         uses: docker/build-push-action@v6
         with:
@@ -84,19 +124,29 @@ jobs:
           labels: ${{ steps.fe_meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Export lowercase full image references (GHCR requires lowercase repo names)
+      # so Stage 3 deploys the exact images built by this commit.
       - name: Export image references
         id: ref
         run: |
           echo "image_ref=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           echo "frontend_image_ref=ghcr.io/${GITHUB_REPOSITORY,,}-frontend:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
+  # ----------------------------------------------------------------------------
+  # Stage 3: Deploy onto the local Minikube cluster via self-hosted macOS runner
+  # ----------------------------------------------------------------------------
   deploy-kubernetes:
     name: Deploy to Minikube
+    # Targets the self-hosted runner installed on the Apple Silicon Mac host.
     runs-on: [self-hosted, macOS, ARM64]
     needs: build-and-push
     if: github.ref == 'refs/heads/develop'
     steps:
       - uses: actions/checkout@v4
+
+      # Execute the versioned deployment script with image references and
+      # GitHub Actions secrets passed safely via environment variables.
       - name: Deploy to Minikube
         env:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
@@ -109,6 +159,8 @@ jobs:
           K8S_MINIO_ACCESS_KEY: ${{ secrets.K8S_MINIO_ACCESS_KEY }}
           K8S_MINIO_SECRET_KEY: ${{ secrets.K8S_MINIO_SECRET_KEY }}
         run: bash server-multi-agents/deploy/scripts/deploy-minikube.sh
+
+      # Archive deployment-report.json on every run (success or failure) for auditability.
       - name: Upload deployment report
         if: always()
         uses: actions/upload-artifact@v4
